@@ -510,10 +510,39 @@ test("the combined Technische Informatik card keeps DT and RO accessible without
   )?.[0];
   assert.ok(card);
   assert.equal((card.match(/>Completed<\/label>/g) || []).length, 2);
+  assert.ok(card.includes(">Move TI</span>"));
+  assert.ok(card.includes(">Move Rechnerorganisation</span>"));
   assert.ok(card.includes('aria-label="Completed: Digitaltechnik und Entwurfsverfahren"'));
   assert.ok(card.includes('aria-label="Completed: Rechnerorganisation"'));
   assert.ok(!card.includes(">Digitaltechnik und Entwurfsverfahren</label>"));
   assert.ok(!card.includes(">Rechnerorganisation</label>"));
+});
+
+test("split Technische Informatik credits are shown and counted in their assigned semesters", () => {
+  const plan = starterPlan(),
+    row = find(plan, "M-INFO-101180");
+  plan.placements = [row];
+  plan.placeholders = [];
+  let moved = moveRoadmapItem(plan, {
+    kind: "module",
+    id: row.id,
+    partIndex: 0,
+    semester: 5,
+  });
+  moved = moveRoadmapItem(moved, {
+    kind: "module",
+    id: row.id,
+    partIndex: 1,
+    semester: 6,
+  });
+
+  assert.equal(semesterLP(moved, 5), 6);
+  assert.equal(semesterLP(moved, 6), 6);
+  assert.equal(semesterLP(moved, 5) + semesterLP(moved, 6), 12);
+  const card = render(moved).match(
+    /<article class="grid-module area-technical[^>]*>[\s\S]*?<\/article>/,
+  )?.[0];
+  assert.ok(card?.includes("6 LP<small> / 12 total</small>"));
 });
 
 test("Schlüsselqualifikationen allows manual partial LP progress up to its 4-LP value", async () => {

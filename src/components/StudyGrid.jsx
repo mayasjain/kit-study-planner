@@ -164,6 +164,11 @@ export default function StudyGrid({
       offset = row.displaySemester - row.semester,
       combined = m.combineTeachingParts,
       workload = placementWorkload(row, m);
+    const plannedLp = combined
+      ? workload
+          .filter((part) => part.semester === row.displaySemester)
+          .reduce((total, part) => total + part.lp, 0)
+      : row.plannedLp;
     const item = {
       kind: "module",
       id: row.id,
@@ -207,14 +212,20 @@ export default function StudyGrid({
         {!combined && row.partLabel && <span className="grid-module-parent">{m.name}</span>}
         <div className="grid-card-bottom">
           <strong>
-            {combined ? m.lp : row.plannedLp} LP
+            {plannedLp} LP
             {!combined && m.workload && <small> / {m.lp} total</small>}
+            {combined && <small> / {m.lp} total</small>}
           </strong>
           {combined ? (
             <div className="grid-combined-moves">
               {workload.map((part, partIndex) => (
                 <label className="grid-move-label" key={partIndex}>
-                  <span>Move {part.label.split(" ")[0]}</span>
+                  <span>
+                    Move{" "}
+                    {part.label === "Digitaltechnik und Entwurfsverfahren"
+                      ? "TI"
+                      : part.label.split(" ")[0]}
+                  </span>
                   <select
                     draggable={false}
                     aria-label={`Move ${part.label} to semester`}
