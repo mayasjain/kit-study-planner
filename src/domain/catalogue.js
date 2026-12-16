@@ -1,93 +1,68 @@
 import handbook from "../data/handbook.json" with { type: "json" };
-export const HANDBOOK_VERSION = "2026-10-12";
-export const RULESET_VERSION = "spo-2026-r2";
-export const SPO_SOURCE = "https://publikationen.bibliothek.kit.edu/1000193883/182643268";
-export const spoLink = (page = 1) => `${SPO_SOURCE}#page=${page}`;
+
+export const HANDBOOK_VERSION = "2026-09-10";
+export const RULESET_VERSION = "spo-2022-r1";
 export const handbookLink = (page = 1) => `/handbook-2026.pdf#page=${page}`;
 export const recommended = {
-  "M-INFO-107706": 1,
+  "M-INFO-106111": 6,
+  "M-INFO-101170": 1,
   "M-INFO-100030": 2,
-  "M-INFO-107707": 3,
-  "M-INFO-107736": 1,
-  "M-INFO-107737": 2,
-  "M-INFO-107795": 2,
-  "M-INFO-107796": 3,
-  "M-INFO-107797": 1,
-  "M-INFO-107705": 3,
-  "M-INFO-104921": 4,
-  "M-INFO-103455": 4,
-  "M-INFO-106014": 5,
+  "M-INFO-101172": 3,
+  "M-INFO-101174": 1,
+  "M-INFO-101175": 2,
+  "M-INFO-101176": 3,
+  "M-INFO-101177": 3,
+  "M-INFO-101178": 4,
   "M-INFO-106015": 4,
-  "M-MATH-107704": 3,
-  "M-MATH-107738": 2,
-  "M-MATH-107701": 1,
-  "M-MATH-107702": 2,
-  "M-INFO-107713": 1,
-  "M-INFO-107885": 6,
-  "M-INFO-101181": 3,
+  "M-INFO-101179": 5,
+  "M-INFO-106014": 5,
+  "M-INFO-101180": 2,
+  "M-MATH-101308": 3,
+  "M-MATH-101305": 1,
   "M-MATH-101306": 1,
+  "M-MATH-101307": 1,
   "M-MATH-101309": 1,
+  "M-INFO-101225": 3,
+  "M-INFO-101181": 4,
 };
 const workloads = {
-  "M-INFO-107797": [
-    { offset: 0, lp: 6, label: "Digitaltechnik und Rechnerentwurf" },
-    { offset: 1, lp: 5, label: "Rechnerorganisation" },
+  "M-INFO-101180": [
+    ["Digitaltechnik und Entwurfsverfahren", 6],
+    ["Rechnerorganisation", 6],
   ],
-  "M-MATH-107738": [
-    { offset: 0, lp: 9, label: "Höhere Mathematik 1" },
-    { offset: 1, lp: 6, label: "Höhere Mathematik 2" },
+  "M-MATH-101305": [
+    ["Höhere Mathematik 1", 9],
+    ["Höhere Mathematik 2", 6],
   ],
-  "M-MATH-107704": [
-    { offset: 0, lp: 5, label: "Wahrscheinlichkeitstheorie und Statistik" },
-    { offset: 1, lp: 5, label: "Grundlagen der Numerischen Mathematik" },
+  "M-MATH-101308": [
+    ["Wahrscheinlichkeitstheorie und Statistik", 4.5],
+    ["Numerische Mathematik", 4.5],
   ],
   "M-MATH-101306": [
-    { offset: 0, lp: 9, label: "Analysis 1" },
-    { offset: 1, lp: 9, label: "Analysis 2" },
+    ["Analysis 1", 9],
+    ["Analysis 2", 9],
+  ],
+  "M-MATH-101307": [
+    ["Lineare Algebra I für Informatik", 9],
+    ["Lineare Algebra II für Informatik", 5],
   ],
   "M-MATH-101309": [
-    { offset: 0, lp: 9, label: "Lineare Algebra 1" },
-    { offset: 1, lp: 9, label: "Lineare Algebra 2" },
+    ["Lineare Algebra 1", 9],
+    ["Lineare Algebra 2", 9],
   ],
 };
-export const requiredIds = [
-  "M-INFO-107706",
-  "M-INFO-100030",
-  "M-INFO-107707",
-  "M-INFO-107736",
-  "M-INFO-107737",
-  "M-INFO-107795",
-  "M-INFO-107796",
-  "M-INFO-107797",
-  "M-INFO-107705",
-  "M-INFO-104921",
-  "M-INFO-103455",
-  "M-INFO-106014",
-  "M-INFO-106015",
-  "M-MATH-107704",
-  "M-INFO-107713",
-  "M-INFO-107885",
-  "M-INFO-101181",
-];
-const coreIds = [
-  "M-INFO-107201",
-  "M-INFO-100856",
-  "M-INFO-100799",
-  "M-INFO-107166",
-  "M-INFO-106998",
-  "M-INFO-107169",
-  "M-INFO-107676",
-  "M-INFO-100818",
-  "M-INFO-107162",
-  "M-INFO-107235",
-  "M-INFO-107243",
-];
 export const catalogue = handbook.map((m) => ({
   ...m,
   suggested: recommended[m.id],
-  workload: workloads[m.id],
-  required: requiredIds.includes(m.id),
-  core: coreIds.includes(m.id),
-  seminar: m.membership.includes("Seminare/ Praktika"),
+  independentTeachingParts: m.id === "M-INFO-101180",
+  workload: workloads[m.id]?.map(([label, lp], offset) => ({ label, lp, offset })),
+  required:
+    (!m.category.startsWith("Ergänzungsfach") && m.groups.includes("Pflichtbestandteile")) ||
+    m.id === "M-INFO-101225",
+  core: m.groups.some((g) => g.startsWith("Stammmodule (")),
+  elective:
+    m.groups.some((g) => g.startsWith("Wahlmodule (")) && m.category === "Wahlbereich Informatik",
+  seminar: m.category === "Wahlbereich Informatik" && /seminar|praktikum/i.test(m.name),
   source: "handbook",
 }));
+export const requiredIds = catalogue.filter((m) => m.required).map((m) => m.id);

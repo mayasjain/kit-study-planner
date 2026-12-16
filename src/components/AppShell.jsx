@@ -9,7 +9,7 @@ import {
   Settings,
   X,
 } from "lucide-react";
-import { handbookLink, spoLink } from "../domain/catalogue.js";
+import { handbookLink } from "../domain/catalogue.js";
 
 export default function AppShell({
   children,
@@ -35,7 +35,7 @@ export default function AppShell({
         <div className="brand">
           <GraduationCap /> <span>KIT Study Planner</span>
         </div>
-        <div className="aside-sub">INFORMATIK B.SC. · SPO 2026</div>
+        <div className="aside-sub">INFORMATIK B.SC. · SPO 2022</div>
         <nav>
           {nav.map(([n, Icon]) => (
             <button
@@ -78,7 +78,7 @@ export default function AppShell({
             <h1>{page}</h1>
           </div>
           <div className="header-actions">
-            <span className="pill">SPO 2026</span>
+            <span className="pill">SPO 2022</span>
             <button className="icon-button" title="Settings" onClick={() => setPage("Settings")}>
               <Settings size={18} />
             </button>
@@ -93,22 +93,17 @@ export default function AppShell({
           <div className="handbook-banner">
             <BookOpen size={17} />
             <span>
-              <b>SPO 2026</b> · Regulations dated 20 May 2026.{" "}
-              <a href={spoLink()} target="_blank" rel="noreferrer">
-                Open SPO 2026
-              </a>{" "}
-              ·{" "}
+              <b>SPO 2022</b> ·{" "}
               <a href={handbookLink()} target="_blank" rel="noreferrer">
-                Module handbook · 12 October 2026
+                Module handbook · 10 September 2026
               </a>
             </span>
           </div>
           {plan.handbookMigration && (
             <div className="callout">
               <span>
-                <b>SPO 2026 roadmap applied:</b> Saved plans now use the 2026 rules. Untouched old
-                starters are rebuilt; edited plans keep official placements and archive illustrative
-                entries separately. Exam records and a complete backup are kept in Settings.
+                <b>SPO 2022 roadmap applied:</b> Review your selections and archived entries in
+                Settings. You can export your previous plan there.
               </span>
               <button
                 className="text-button"

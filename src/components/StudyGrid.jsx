@@ -1,9 +1,11 @@
+import ModuleCompletion from "./ModuleCompletion.jsx";
 import React, { useState } from "react";
-import { GripVertical, Plus, ArrowUpRight, Undo2, CheckCircle2, Trash2 } from "lucide-react";
+import { GripVertical, Plus, ArrowUpRight, Undo2, Trash2 } from "lucide-react";
 import {
   allModules,
   semesterPlacements,
   semesterLP,
+  placementWorkload,
   semesterName,
   modulePassed,
 } from "../domain/index.js";
@@ -47,15 +49,19 @@ export default function StudyGrid({
     setDragged(null);
     setOver(null);
   };
+  const moveSemester = (row, item) =>
+    item.partIndex === undefined
+      ? row.semester
+      : placementWorkload(row, find(row.moduleId))[item.partIndex].semester;
   const move = (item, semester) => {
     try {
       const key = item.kind === "module" ? "placements" : "placeholders";
       const row = plan[key].find((p) => p.id === item.id);
       if (!row) throw Error("This item is no longer in the plan.");
-      const previous = row.semester,
+      const previous = moveSemester(row, item),
         next = moveRoadmapItem(plan, { ...item, semester });
       const updated = next[key].find((p) => p.id === item.id);
-      if (previous === updated.semester) {
+      if (previous === moveSemester(updated, item)) {
         clearDrag();
         return;
       }
@@ -64,7 +70,8 @@ export default function StudyGrid({
         kind: item.kind,
         id: item.id,
         from: previous,
-        to: updated.semester,
+        to: moveSemester(updated, item),
+        partIndex: item.partIndex,
         name: item.name,
       });
       setMessage(
@@ -79,7 +86,7 @@ export default function StudyGrid({
     if (!lastMove) return;
     const key = lastMove.kind === "module" ? "placements" : "placeholders";
     const row = plan[key].find((p) => p.id === lastMove.id);
-    if (!row || row.semester !== lastMove.to) {
+    if (!row || moveSemester(row, lastMove) !== lastMove.to) {
       setMessage(
         "This item has changed since the move. Use its Move control to choose a semester.",
       );
@@ -88,7 +95,12 @@ export default function StudyGrid({
     }
     try {
       onChange(
-        moveRoadmapItem(plan, { kind: lastMove.kind, id: lastMove.id, semester: lastMove.from }),
+        moveRoadmapItem(plan, {
+          kind: lastMove.kind,
+          id: lastMove.id,
+          semester: lastMove.from,
+          partIndex: lastMove.partIndex,
+        }),
       );
       setMessage(`Move undone for ${lastMove.name}.`);
       setLastMove(null);
@@ -105,10 +117,9 @@ export default function StudyGrid({
   const allowed = (area) =>
     !!dragged &&
     (dragged.area === area ||
-      (dragged.area === "thesis" &&
-        ["theory", "software", "core", "math", "technical"].includes(area)) ||
+      (dragged.area === "thesis" && ["theory", "software", "math", "technical"].includes(area)) ||
       (area === "foundation" &&
-        ["theory", "software", "core", "math", "technical", "thesis"].includes(dragged.area)));
+        ["theory", "software", "math", "technical", "thesis"].includes(dragged.area)));
   const targetProps = (semester, area) => ({
     onDragOver: (event) => {
       if (allowed(area)) {
@@ -139,12 +150,13 @@ export default function StudyGrid({
       area,
       offset,
       name: row.partLabel || m.name,
-      multi: !!m.workload,
+      partIndex: m.independentTeachingParts ? row.partIndex : undefined,
+      multi: !!m.workload && !m.independentTeachingParts,
     };
     const passed = modulePassed(plan, m.id);
     return (
       <article
-        key={`${row.id}-${offset}`}
+        key={`${row.id}-${row.partIndex ?? 0}`}
         className={`grid-module area-${area}${passed ? " is-passed" : ""}${dragged?.id === row.id ? " is-dragged" : ""}`}
         draggable
         onDragStart={(e) => startDrag(e, item)}
@@ -163,7 +175,6 @@ export default function StudyGrid({
                   ? "Stammmodul"
                   : "Selected module"}
           </span>
-          {passed && <CheckCircle2 size={14} aria-label="Passed" />}
         </div>
         <button className="grid-module-title" onClick={() => onOpenModule(row)} draggable={false}>
           {row.partLabel || m.name}
@@ -183,13 +194,14 @@ export default function StudyGrid({
               onChange={(e) => move(item, Number(e.target.value))}
             >
               {semesters.map((n) => (
-                <option key={n} value={n} disabled={n - offset < 1}>
+                <option key={n} value={n} disabled={!m.independentTeachingParts && n - offset < 1}>
                   {n}
                 </option>
               ))}
             </select>
           </label>
         </div>
+        <ModuleCompletion plan={plan} module={m} onChange={onChange} />
       </article>
     );
   };
@@ -284,7 +296,7 @@ export default function StudyGrid({
       <div className="grid-feedback" aria-live="polite" role="status">
         <span>
           {message ||
-            "Like the handbook, with a plan you can rearrange. Multi-semester modules move together."}
+            "Move DT and RO separately. Both count toward the same Technische Informatik exam."}
         </span>
         {lastMove && (
           <button className="text-button" onClick={undo}>
@@ -301,19 +313,19 @@ export default function StudyGrid({
       >
         <table className="study-grid">
           <caption className="sr-only">
-            SPO 2026 study plan. Rows are semesters; columns are subject areas. Each module has a
+            SPO 2022 study plan. Rows are semesters; columns are subject areas. Each module has a
             Move semester control.
           </caption>
           <colgroup>
             <col className="grid-semester-col" />
           </colgroup>
           <colgroup>
-            {columns.slice(0, 5).map((c) => (
+            {columns.slice(0, 4).map((c) => (
               <col key={c.id} />
             ))}
           </colgroup>
           <colgroup>
-            {columns.slice(5).map((c) => (
+            {columns.slice(4).map((c) => (
               <col key={c.id} />
             ))}
           </colgroup>
@@ -322,10 +334,10 @@ export default function StudyGrid({
               <th scope="col" rowSpan={2} className="grid-semester-heading">
                 Semester
               </th>
-              <th colSpan={5} scope="colgroup">
+              <th colSpan={4} scope="colgroup">
                 Grundlagenstudium
               </th>
-              {columns.slice(5).map((c) => (
+              {columns.slice(4).map((c) => (
                 <th key={c.id} scope="col" rowSpan={2} className={`area-${c.id}`}>
                   <span lang="de">{c.label}</span>
                   <small>{c.credits}</small>
@@ -333,7 +345,7 @@ export default function StudyGrid({
               ))}
             </tr>
             <tr className="grid-subject-head">
-              {columns.slice(0, 5).map((c) => (
+              {columns.slice(0, 4).map((c) => (
                 <th key={c.id} scope="col" className={`area-${c.id}`}>
                   <span lang="de">{c.label}</span>
                   <small>{c.credits}</small>
@@ -349,12 +361,12 @@ export default function StudyGrid({
               const onlyThesis =
                 thesis.length > 0 &&
                 !rows.some((r) =>
-                  ["theory", "software", "core", "math", "technical"].includes(
+                  ["theory", "software", "math", "technical"].includes(
                     roadmapArea(find(r.moduleId)),
                   ),
                 ) &&
                 !ph.some((p) =>
-                  ["theory", "software", "core", "math", "technical"].includes(placeholderArea(p)),
+                  ["theory", "software", "math", "technical"].includes(placeholderArea(p)),
                 );
               const extraThesis = thesis.length > 0 && !onlyThesis,
                 rowSpan = extraThesis ? 2 : void 0;
@@ -385,7 +397,7 @@ export default function StudyGrid({
                     </th>
                     {onlyThesis ? (
                       <td
-                        colSpan={5}
+                        colSpan={4}
                         data-label="Bachelorarbeit"
                         className={`grid-cell grid-thesis-cell${allowed("foundation") ? " can-drop" : ""}${over === `${n}-foundation` ? " drop-over" : ""}`}
                         {...targetProps(n, "foundation")}
@@ -393,14 +405,14 @@ export default function StudyGrid({
                         {thesis.map(card)}
                       </td>
                     ) : (
-                      columns.slice(0, 5).map((c) => cell(n, c, rows, ph))
+                      columns.slice(0, 4).map((c) => cell(n, c, rows, ph))
                     )}
-                    {columns.slice(5).map((c) => cell(n, c, rows, ph, rowSpan))}
+                    {columns.slice(4).map((c) => cell(n, c, rows, ph, rowSpan))}
                   </tr>
                   {extraThesis && (
                     <tr className="grid-thesis-row">
                       <td
-                        colSpan={5}
+                        colSpan={4}
                         data-label="Bachelorarbeit"
                         className={`grid-cell grid-thesis-cell${allowed("thesis") ? " can-drop" : ""}${over === `${n}-thesis` ? " drop-over" : ""}`}
                         {...targetProps(n, "thesis")}
@@ -415,9 +427,7 @@ export default function StudyGrid({
           </tbody>
         </table>
       </div>
-      <p className="grid-mobile-hint">
-        Use Move to choose a semester, or drag a module. Multi-semester modules move together.
-      </p>
+      <p className="grid-mobile-hint">Use Move to choose a semester, or drag a module.</p>
     </section>
   );
 }

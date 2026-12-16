@@ -1,5 +1,11 @@
 import React, { useState } from "react";
-import { catalogue, migratePlan, selectionIssue, requiredIds } from "./domain/index.js";
+import {
+  catalogue,
+  migratePlan,
+  matchesReservation,
+  selectionIssue,
+  requiredIds,
+} from "./domain/index.js";
 import useStudyPlan from "./hooks/useStudyPlan.js";
 import ModuleDrawer from "./components/ModuleDrawer.jsx";
 import AppShell from "./components/AppShell.jsx";
@@ -62,17 +68,7 @@ export default function App() {
     const m = find(id),
       h = plan.placeholders.find((p) => p.id === addPlaceholder);
     if (h) {
-      const fits =
-        h.category === "Stammmodul"
-          ? m.core
-          : h.category === "Schlüsselqualifikationen"
-            ? m.id === "M-INFO-101723"
-            : h.category.startsWith("Ergänzungsfach")
-              ? m.category.startsWith("Ergänzungsfach")
-              : h.category.startsWith("Wahlbereich")
-                ? m.category === "Wahlbereich Informatik"
-                : m.category === h.category;
-      if (!fits) {
+      if (!matchesReservation(m, h.category)) {
         setNotice(
           "Choose a module matching this placeholder, or clear the placeholder selection to add it separately.",
         );
@@ -88,8 +84,15 @@ export default function App() {
       }
       return p;
     });
-    setAddTo(null);
-    setAddPlaceholder(null);
+    if (!h || m.lp >= h.lp) {
+      setAddTo(null);
+      setAddPlaceholder(null);
+      setCategoryFilter("");
+      if (h) setPage("Study Plan");
+    } else {
+      setSearch("");
+      if (h.category === "Ergänzungsfach") setCategoryFilter(m.category);
+    }
     setNotice("Module added to semester " + sem + (h ? " and reserved credits adjusted." : ""));
   };
   const addMissingRequired = () => {
@@ -127,7 +130,13 @@ export default function App() {
     <AppShell
       plan={plan}
       page={page}
-      setPage={setPage}
+      setPage={(next) => {
+        setAddPlaceholder(null);
+        setAddTo(null);
+        setCategoryFilter("");
+        setSearch("");
+        setPage(next);
+      }}
       setActive={setActive}
       notice={notice}
       setNotice={setNotice}
@@ -142,6 +151,7 @@ export default function App() {
             find={find}
             patch={patch}
             record={record}
+            managingExams={page === "Exams"}
           />
         )
       }
@@ -164,6 +174,7 @@ export default function App() {
           reserved={reserved}
           placed={placed}
           addMissingRequired={addMissingRequired}
+          setSearch={setSearch}
           setPlan={setPlan}
           patch={patch}
           setActive={setActive}

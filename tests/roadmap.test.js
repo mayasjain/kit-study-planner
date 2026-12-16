@@ -45,7 +45,7 @@ const render = (plan) =>
 
 test("moving a module changes semester workload, preserves subject and exam history, and is reversible", () => {
   const p = starterPlan(),
-    row = find(p, "M-INFO-107736");
+    row = find(p, "M-INFO-101174");
   p.attempts.push({
     id: "exam",
     moduleId: row.moduleId,
@@ -68,7 +68,7 @@ test("moving a module changes semester workload, preserves subject and exam hist
 
 test("moving a continuation part keeps the whole module sequence together", () => {
   const p = starterPlan(),
-    hm = find(p, "M-MATH-107738");
+    hm = find(p, "M-MATH-101305");
   const moved = moveRoadmapItem(p, { kind: "module", id: hm.id, semester: 5, offset: 1 });
   assert.equal(find(moved, hm.moduleId).semester, 4);
   assert.equal(semesterPlacements(moved, 4).find((r) => r.moduleId === hm.moduleId).plannedLp, 9);
@@ -85,11 +85,11 @@ test("moving a continuation part keeps the whole module sequence together", () =
 
 test("a move at the end of the roadmap extends it to fit both teaching semesters", () => {
   const p = starterPlan(),
-    ti = find(p, "M-INFO-107797");
+    ti = find(p, "M-INFO-101180");
   const moved = moveRoadmapItem(p, { kind: "module", id: ti.id, semester: 6 });
   assert.equal(moved.semesters, 7);
   assert.ok(
-    semesterPlacements(moved, 7).some((r) => r.moduleId === ti.moduleId && r.plannedLp === 5),
+    semesterPlacements(moved, 7).some((r) => r.moduleId === ti.moduleId && r.plannedLp === 6),
   );
 });
 
@@ -130,22 +130,22 @@ test("the table follows handbook subject order and exposes every teaching part a
     html = render(p);
   assert.deepEqual(
     roadmapColumns.map((c) => c.id),
-    ["theory", "software", "core", "math", "technical", "elective", "supplement", "skills"],
+    ["theory", "software", "math", "technical", "elective", "supplement", "skills"],
   );
   assert.ok(html.includes('<table class="study-grid">'));
   assert.ok(html.includes("Grundlagenstudium"));
   assert.equal((html.match(/class="grid-semester"/g) || []).length, 6);
-  assert.equal((html.match(/class="grid-module area-/g) || []).length, 22); // 19 modules, three split across two semesters
+  assert.equal((html.match(/class="grid-module area-/g) || []).length, 22); // 18 modules, four split across two semesters
   assert.equal((html.match(/class="grid-placeholder area-/g) || []).length, 6);
   assert.equal((html.match(/class="grid-move-label"/g) || []).length, 28);
   assert.ok(html.includes('aria-label="Move Höhere Mathematik 2 to semester"'));
-  assert.match(html, /<td[^>]*colSpan="5"[^>]*class="grid-cell grid-thesis-cell/);
+  assert.match(html, /<td[^>]*colSpan="4"[^>]*class="grid-cell grid-thesis-cell/);
   assert.ok(html.includes('aria-live="polite"'));
 });
 
 test("moving a core module into the thesis semester renders it alongside the thesis without losing columns", () => {
   const p = starterPlan(),
-    row = find(p, "M-INFO-107736");
+    row = find(p, "M-INFO-101174");
   const html = render(moveRoadmapItem(p, { kind: "module", id: row.id, semester: 6 }));
   assert.ok(html.includes('class="grid-thesis-row"'));
   assert.ok(html.includes('rowSpan="2" class="grid-semester"'));
@@ -166,4 +166,93 @@ test("custom modules get a separate column and remain movable", () => {
   assert.ok(html.includes("Independent course"));
   assert.ok(html.includes('aria-label="Move Independent course to semester"'));
   assert.equal(roadmapArea(p.customModules[0]), "custom");
+});
+
+test("rendered reservation pickers contain only the selected handbook block", () => {
+  const bundle = buildSync({
+    entryPoints: ["src/pages/CataloguePage.jsx"],
+    bundle: true,
+    platform: "node",
+    format: "cjs",
+    packages: "external",
+    write: false,
+  });
+  const result = { exports: {} };
+  new Function("require", "module", "exports", bundle.outputFiles[0].text)(
+    require,
+    result,
+    result.exports,
+  );
+  const plan = starterPlan();
+  function picker(category, categoryFilter = "") {
+    const slot = plan.placeholders.find((p) => p.category === category);
+    return renderToStaticMarkup(
+      React.createElement(result.exports.default, {
+        plan,
+        modules: allModules(plan),
+        placed: plan.placements,
+        addTo: slot.semester,
+        addPlaceholder: slot.id,
+        categoryFilter,
+        search: "",
+      }),
+    );
+  }
+  const modulesIn = (html) => [...html.matchAll(/id="semester-([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(modulesIn(picker("Ergänzungsfach")), []);
+  assert.deepEqual(modulesIn(picker("Ergänzungsfach", "Ergänzungsfach Physik")), [
+    "M-PHYS-101339",
+    "M-PHYS-101340",
+  ]);
+  plan.placements.push({ id: "physics", moduleId: "M-PHYS-101339", semester: 4 });
+  assert.deepEqual(modulesIn(picker("Ergänzungsfach")), ["M-PHYS-101340"]);
+  assert.equal(modulesIn(picker("Wahlbereich Informatik")).length, 30);
+  assert.equal(modulesIn(picker("Stammmodul")).length, 11);
+});
+
+test("completion colors every teaching part, supports undo and preserves exam history", async () => {
+  const { setRoadmapCompletion, modulePassed } = await import("../src/domain/plan.js");
+  const p = starterPlan(),
+    id = "M-MATH-101305";
+  p.attempts.push({
+    id: "component",
+    moduleId: id,
+    componentId: "T-MATH-102232",
+    status: "passed",
+  });
+  const completed = setRoadmapCompletion(p, id, true);
+  assert.equal((render(completed).match(/grid-module area-math is-passed/g) || []).length, 2);
+  assert.equal(modulePassed(completed, id), true);
+  assert.equal(setRoadmapCompletion(completed, id, true).attempts.length, 2);
+  assert.deepEqual(setRoadmapCompletion(completed, id, false).attempts, p.attempts);
+  completed.attempts.push({ id: "manual", moduleId: id, status: "passed", grade: "1.3" });
+  assert.ok(modulePassed(setRoadmapCompletion(completed, id, false), id));
+});
+
+test("DT and RO can share either teaching semester and still have one module and exam", () => {
+  const plan = starterPlan(),
+    row = find(plan, "M-INFO-101180");
+  const module = allModules(plan).find((m) => m.id === row.moduleId);
+  assert.equal(module.components.length, 1);
+  plan.attempts.push({ id: "exam", moduleId: module.id, status: "passed" });
+  for (const [partIndex, semester, previous] of [
+    [0, 3, 2],
+    [1, 2, 3],
+  ]) {
+    const move = { kind: "module", id: row.id, partIndex };
+    const together = moveRoadmapItem(plan, { ...move, semester });
+    const rows = semesterPlacements(together, semester).filter((r) => r.moduleId === module.id);
+    assert.deepEqual(
+      rows.map((r) => r.partIndex),
+      [0, 1],
+    );
+    assert.equal(
+      rows.reduce((sum, r) => sum + r.plannedLp, 0),
+      12,
+    );
+    assert.equal(together.placements.filter((r) => r.moduleId === module.id).length, 1);
+    assert.equal(lp(together), lp(plan));
+    assert.deepEqual(together.attempts, plan.attempts);
+    assert.deepEqual(moveRoadmapItem(together, { ...move, semester: previous }), plan);
+  }
 });

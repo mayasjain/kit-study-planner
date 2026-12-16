@@ -1,166 +1,278 @@
-import { catalogue, requiredIds, spoLink } from "./catalogue.js";
-import { allModules, modulePassed } from "./plan.js";
+import { catalogue, requiredIds } from "./catalogue.js";
+import { modulePassed } from "./plan.js";
+
+const mathRoutes = [
+  ["M-MATH-101305", "M-MATH-101306"],
+  ["M-MATH-101307", "M-MATH-101309"],
+];
+const sum = (modules) => modules.reduce((total, m) => total + m.lp, 0);
+const selectedModules = (plan) => {
+  const ids = new Set(plan.placements.map((p) => p.moduleId));
+  return catalogue.filter((m) => ids.has(m.id));
+};
+const supplemental = (m) => m.category.startsWith("Ergänzungsfach");
+const inBlock = (m, prefix) => m.groups.some((g) => g.startsWith(prefix));
+const electiveMax = (math) => Math.min(31, 69 - math);
+
+export function matchesReservation(m, category) {
+  if (m.source !== "handbook") return false;
+  if (category === "Stammmodul") return m.core;
+  if (["Wahlbereich Informatik", "Wahlbereich", "Wahlmodul", "Wahlmodule"].includes(category))
+    return m.elective;
+  if (category === "Ergänzungsfach") return supplemental(m);
+  if (category === "Schlüsselqualifikationen") return m.id === "M-INFO-101723";
+  return m.category === category;
+}
 
 export function selectionIssue(plan, id) {
-  const ids = new Set(plan.placements.map((p) => p.moduleId));
-  if (ids.has(id)) return "This module is already in your plan.";
+  if (plan.placements.some((p) => p.moduleId === id)) return "This module is already in your plan.";
+  const m = catalogue.find((m) => m.id === id);
+  if (!m) return "";
+  const selected = selectedModules(plan);
   if (
-    (id === "M-MATH-107738" && ids.has("M-MATH-101306")) ||
-    (id === "M-MATH-101306" && ids.has("M-MATH-107738"))
+    mathRoutes.some(
+      (route) => route.includes(id) && selected.some((other) => route.includes(other.id)),
+    )
   )
-    return "Choose either Höhere Mathematik or Analysis 1 und 2.";
-  if (id === "M-MATH-101309" && (ids.has("M-MATH-107701") || ids.has("M-MATH-107702")))
-    return "Lineare Algebra 1 und 2 cannot be combined with the Informatik linear algebra route.";
-  if (["M-MATH-107701", "M-MATH-107702"].includes(id) && ids.has("M-MATH-101309"))
-    return "The Informatik linear algebra route cannot be combined with Lineare Algebra 1 und 2.";
-  const m = catalogue.find((m2) => m2.id === id);
-  if (m?.category.startsWith("Ergänzungsfach")) {
-    const other = allModules(plan).find(
-      (m2) =>
-        ids.has(m2.id) &&
-        m2.category.startsWith("Ergänzungsfach") &&
-        m2.category !== catalogue.find((x) => x.id === id).category,
-    );
-    if (other)
-      return `Choose modules from one Ergänzungsfach. Your plan already includes ${other.category}.`;
+    return "Choose one module from each mathematics alternative.";
+  const subject = selected.filter(supplemental);
+  const electives = selected.filter((other) => other.category === "Wahlbereich Informatik");
+  const math = sum(selected.filter((other) => other.category === "Mathematik"));
+  if (supplemental(m)) {
+    if (subject.some((other) => other.category !== m.category))
+      return "Choose modules from one Ergänzungsfach.";
+    if (sum(subject) >= 21) return "The supplementary subject has reached 21 LP.";
+    if (!supplementBlockFits([...subject, m]))
+      return "This choice exceeds the LP range for its handbook block.";
+    if (inBlock(m, "Auswahl (") && subject.some((other) => inBlock(other, "Auswahl (")))
+      return "Choose one philosophy option.";
+    if (
+      inBlock(m, "Wahlbereich (") &&
+      !inBlock(m, "Informationstechnik (") &&
+      optionalElectricalCredits([...subject, m]) > 9
+    )
+      return "The electrical engineering Wahlbereich allows up to 9 LP.";
   }
+  if (m.category === "Wahlbereich Informatik") {
+    if (sum(electives) >= electiveMax(math))
+      return "The informatics elective credit limit has been reached.";
+    if (
+      m.seminar &&
+      sum(electives.filter((other) => other.seminar)) +
+        m.lp +
+        (!selected.some((other) => other.id === "M-INFO-101181") && m.id !== "M-INFO-101181"
+          ? 3
+          : 0) >
+        9
+    )
+      return "Seminars and practicals allow 9 LP including the compulsory Proseminar.";
+  }
+  if (
+    (m.elective || supplemental(m)) &&
+    (sum(electives) + Math.min(21, sum(subject)) >= 43 ||
+      math + sum(electives) + Math.min(21, sum(subject)) >= 81)
+  )
+    return "The combined handbook credit limit has been reached.";
   return "";
 }
+
+function optionalElectricalCredits(modules) {
+  const options = modules.filter((m) => inBlock(m, "Wahlbereich ("));
+  // The automation module occurs in two blocks. Allocate it to Informationstechnik when needed.
+  return sum(options.filter((m) => !inBlock(m, "Informationstechnik (")));
+}
+
+function supplementBlockFits(modules) {
+  const limits = [
+    ["Wahlpflichtmodule (Wahl: zwischen 9 und 18 LP)", 18],
+    ["Wahlpflichtmodule (Wahl: zwischen 12 und 21 LP)", 21],
+  ];
+  return limits.every(
+    ([block, max]) => sum(modules.filter((m) => m.groups.includes(block))) <= max,
+  );
+}
+
+function subjectRule(modules) {
+  const group = (prefix) => modules.filter((m) => inBlock(m, prefix));
+  const has = (id) => modules.some((m) => m.id === id);
+  const name = modules[0]?.category;
+  switch (name) {
+    case "Ergänzungsfach Mathematik":
+      return [
+        has("M-MATH-101313"),
+        "Include Proseminar Mathematik and 9–18 LP of listed choices.",
+        12,
+        19,
+      ];
+    case "Ergänzungsfach Physik":
+      return [has("M-PHYS-101339"), "Include Grundlagen der Physik.", 12, 20];
+    case "Ergänzungsfach Elektro- und Informationstechnik":
+      return [
+        group("Elektrotechnik (").length > 0 &&
+          group("Informationstechnik (").length > 0 &&
+          optionalElectricalCredits(modules) <= 9,
+        "Choose at least one Elektrotechnik and one Informationstechnik module, with up to 9 LP in the Wahlbereich.",
+        12,
+        21,
+      ];
+    case "Ergänzungsfach Betriebswirtschaftslehre":
+      return [
+        group("Pflicht Betriebs").length >= 2 && modules.length >= 3,
+        "Choose two Pflicht modules and at least one further listed module.",
+        18,
+        22,
+      ];
+    case "Ergänzungsfach Volkswirtschaftslehre":
+      return [
+        has("M-WIWI-101398") && group("Wahlpflichtmodule").length > 0,
+        "Include Einführung in die Volkswirtschaftslehre and one listed elective.",
+        19,
+        22,
+      ];
+    case "Ergänzungsfach Philosophie":
+      return [
+        has("M-GEISTSOZ-107546") && group("Auswahl (").length === 1,
+        "Choose Einführung in die Philosophie and one listed option. The subject counts for 21 LP.",
+        21,
+        23,
+      ];
+    case "Ergänzungsfach Wirtschaftsinformatik":
+      return [
+        sum(group("Wahlpflicht Wirtschaft")) >= 5,
+        "Choose at least 5 LP from the Wahlpflicht block and up to 8 LP from the Pflicht block.",
+        13,
+        23,
+      ];
+    default:
+      return [
+        true,
+        "Choose listed modules from one subject.",
+        12,
+        name?.includes("Operations Research") ? 23 : 19,
+      ];
+  }
+}
+
 export function degreeChecks(plan) {
-  const mods = allModules(plan),
-    ids = new Set(plan.placements.map((p) => p.moduleId));
-  const selected = mods.filter((m) => ids.has(m.id) && m.source === "handbook");
-  const sum = (f) => selected.filter(f).reduce((s, m) => s + m.lp, 0);
-  const math = sum((m) => m.category === "Mathematik"),
-    electives = sum((m) => m.category === "Wahlbereich Informatik"),
-    supp = sum((m) => m.category.startsWith("Ergänzungsfach")),
-    sq = sum((m) => m.category === "Überfachliche Qualifikationen");
+  const selected = selectedModules(plan);
+  const has = (id) => selected.some((m) => m.id === id);
+  const area = (name) => selected.filter((m) => m.category === name);
   const checks = [];
   const add = (label, ok, detail, page) => checks.push({ label, ok, detail, page });
-  const addSpo = (label, ok, detail, section, page) =>
-    checks.push({ label, ok, detail, url: spoLink(page), reference: `SPO 2026 ${section}` });
-  for (const [area, target] of [
-    ["Theoretische Informatik", 17],
-    ["Software Entwicklung", 24],
-    ["Technische Informatik", 16],
-    ["Weitere Kernfächer", 20],
+  for (const [name, target] of [
+    ["Theoretische Informatik", 18],
+    ["Praktische Informatik", 48],
+    ["Technische Informatik", 12],
   ]) {
-    const lp = sum((m) => m.category === area);
-    addSpo(area, lp === target, `${lp} / ${target} LP selected.`, "§ 20 (2)", 14);
+    const lp = sum(area(name));
+    add(name, lp === target, `${lp} / ${target} LP selected.`, 15);
   }
-  addSpo(
-    "Mathematics credit range",
-    math >= 34 && math <= 46,
-    `${math} LP selected; 34–46 LP required.`,
-    "§ 20 (2)",
-    14,
-  );
-  const missing = requiredIds.filter((id) => !ids.has(id));
+  const missing = requiredIds.filter((id) => !has(id));
   add(
     "Required modules",
     !missing.length,
     missing.length
-      ? `Missing: ${missing.map((id) => catalogue.find((m) => m.id === id).name).join(", ")}`
-      : "All compulsory modules and the Proseminar are selected.",
-    14,
+      ? "Missing: " + missing.map((id) => catalogue.find((m) => m.id === id).name).join(", ")
+      : "All compulsory modules are selected.",
+    16,
   );
-  const hm = ids.has("M-MATH-107738"),
-    an = ids.has("M-MATH-101306"),
-    la = ids.has("M-MATH-107701"),
-    fullLa = ids.has("M-MATH-101309"),
-    la2 = ids.has("M-MATH-107702");
+  const math = sum(area("Mathematik"));
   add(
     "Mathematics choices",
-    hm !== an && la !== fullLa && (!la2 || (la && !fullLa)),
-    `${math} LP selected. Choose HM or Analysis, and one linear algebra route. LA 2 for Informatik is optional with LA 1 for Informatik.`,
-    11,
+    mathRoutes.every((route) => route.filter(has).length === 1) && has("M-MATH-101308"),
+    `${math} LP selected. Choose HM or Analysis, one linear algebra route and Praktische Mathematik.`,
+    16,
   );
-  addSpo(
-    "Mathematics + electives + supplementary subject",
-    math + electives + supp >= 82,
-    `${math + electives + supp} LP selected; at least 82 LP required. One module registration may cross the 82 LP threshold. Registration order must be checked separately.`,
-    "§ 20 (3)",
-    15,
+  const electives = area("Wahlbereich Informatik");
+  const elp = sum(electives);
+  const core = electives.some((m) => m.core);
+  const other = sum(electives.filter((m) => m.elective)) - (core ? 6 : 0);
+  add(
+    "Stammmodul",
+    core,
+    "Choose one listed 6 LP Stammmodul. Further Stammmodule may count as Wahlmodule.",
+    18,
   );
   add(
     "Informatics electives",
-    electives >= 15 && electives <= 36,
-    `${electives} LP selected; 15–36 LP required, including a 3 LP Proseminar.`,
-    12,
+    has("M-INFO-101181") && core && other >= 6 && other <= 22 && elp <= electiveMax(math),
+    `${elp} LP selected. Include the Proseminar, one Stammmodul and 6–22 further LP. The current mathematics route allows up to ${electiveMax(math)} LP.`,
+    18,
   );
-  add(
-    "Stammmodul",
-    selected.some((m) => m.core),
-    `${sum((m) => m.core)} LP selected; at least one Stammmodul of 6 LP required.`,
-    17,
-  );
-  const practical = sum((m) => m.seminar);
   add(
     "Informatics seminars and practicals",
-    practical <= 8,
-    `${practical} / 8 LP maximum, excluding the Proseminar and supplementary subject.`,
-    12,
+    sum(electives.filter((m) => m.seminar)) <= 9,
+    `${sum(electives.filter((m) => m.seminar))} / 9 LP including the Proseminar.`,
+    13,
   );
-  const subjects = [
-    ...new Set(
-      selected.filter((m) => m.category.startsWith("Ergänzungsfach")).map((m) => m.category),
-    ),
-  ];
-  const min =
-    subjects[0] === "Ergänzungsfach Volkswirtschaftslehre"
-      ? 19
-      : subjects[0] === "Ergänzungsfach Wirtschaftsinformatik"
-        ? 13
-        : 12;
+  const subjects = selected.filter(supplemental);
+  const [valid, detail, min, page] = subjectRule(subjects);
+  const slp = Math.min(21, sum(subjects));
   add(
     "Supplementary subject",
-    subjects.length === 1 && supp >= min && supp <= 21,
-    `${supp} LP selected; choose one subject with ${min}–21 LP. Subject-specific module combinations must also be checked in the handbook.`,
+    new Set(subjects.map((m) => m.category)).size === 1 &&
+      slp >= min &&
+      valid &&
+      supplementBlockFits(subjects),
+    `${slp} credited LP. ${detail}`,
+    page,
+  );
+  add(
+    "Mathematics + electives + supplementary subject",
+    math + elp + slp >= 81 && elp + slp <= 43,
+    `${math + elp + slp} / 81 LP. Electives and supplementary subject combined: ${elp + slp} / 43 LP maximum.`,
     12,
   );
   add(
     "Transferable skills",
-    sq === 6 && ids.has("M-INFO-107713"),
-    `${sq} / 6 LP selected, including Ethik in der Informatik (2 LP).`,
-    21,
+    sum(area("Überfachliche Qualifikationen")) === 6 && has("M-INFO-101225"),
+    "6 LP including Teamarbeit in der Softwareentwicklung (2 LP).",
+    14,
   );
-  addSpo(
+  add(
     "Degree total",
-    sum(() => true) >= 180,
-    `${sum(() => true)} / 180 LP from selected handbook modules. Placeholders and custom entries are excluded. Excess LP do not automatically count toward the degree.`,
-    "§ 3 (5), § 20",
-    4,
+    sum(selected) - sum(subjects) + slp >= 180,
+    `${sum(selected) - sum(subjects) + slp} / 180 LP from selected handbook modules.`,
+    12,
   );
-  const orientation = ["M-INFO-107706", "M-INFO-107736"];
-  const orientationPassed =
-    orientation.every((id) => modulePassed(plan, id)) &&
-    (modulePassed(plan, "M-MATH-107701") ||
-      modulePassed(plan, "M-MATH-101309") ||
-      ["T-MATH-106338", "T-MATH-102249"].every((componentId) =>
+  const passed = (id) => modulePassed(plan, id);
+  const laPassed = [
+    ["M-MATH-101307", "T-MATH-103215", "T-MATH-102238"],
+    ["M-MATH-101309", "T-MATH-106338", "T-MATH-102249"],
+  ].some(
+    ([id, ...parts]) =>
+      passed(id) ||
+      parts.every((c) =>
         plan.attempts.some(
-          (a) =>
-            a.componentId === componentId &&
-            a.status === "passed" &&
-            a.moduleId === "M-MATH-101309",
+          (a) => a.moduleId === id && a.componentId === c && a.status === "passed",
         ),
-      ));
-  addSpo(
-    "Orientierungsprüfung",
-    orientationPassed,
-    `${orientationPassed ? "The required passes are recorded. " : "Passes are still missing. "}Programmieren 1, GTI and LA 1 must first be taken by the end of semester 2, and passed including retakes by the end of semester 3. Recorded completion alone does not verify deadlines; certified MINT-Kolleg extensions and other exceptions require review.`,
-    "§ 8 (1)–(2)",
-    8,
+      ),
   );
-  const earnedModules = mods.filter((m) => m.source === "handbook" && modulePassed(plan, m.id));
-  const beforeThesis = earnedModules
-    .filter((m) => m.id !== "M-INFO-107885")
-    .reduce((n, m) => n + m.lp, 0);
-  addSpo(
+  add(
+    "Orientierungsprüfung",
+    passed("M-INFO-101170") && passed("M-INFO-101174") && laPassed,
+    "Pass Grundbegriffe der Informatik, Programmieren and LA I including exercise certificates by the end of semester 3. MINT-Kolleg extensions require individual review.",
+    13,
+  );
+  const foundation = catalogue.filter(
+    (m) =>
+      m.required &&
+      [
+        "Theoretische Informatik",
+        "Praktische Informatik",
+        "Technische Informatik",
+        "Mathematik",
+      ].includes(m.category),
+  );
+  const outstanding =
+    foundation.filter((m) => !passed(m.id)).length +
+    mathRoutes.filter((route) => !route.some(passed)).length;
+  const earned = sum(catalogue.filter((m) => m.id !== "M-INFO-106111" && passed(m.id)));
+  add(
     "Bachelor thesis admission",
-    beforeThesis >= 120,
-    `${beforeThesis} / 120 LP in passed modules before the thesis. The thesis module has 15 LP including a presentation; the written thesis accounts for 12 LP.`,
-    "§ 14 (1), (1a), (4)",
-    11,
+    earned >= 120 && outstanding <= 1,
+    `${earned} / 120 LP passed. ${outstanding} compulsory foundation examinations outstanding (at most one allowed).`,
+    224,
   );
   return checks;
 }

@@ -1,6 +1,6 @@
 # KIT Study Planner
 
-A local-first React planner for KIT Informatik B.Sc., SPO 2026, with a movable handbook-style semester table.
+A local-first React planner for KIT Informatik B.Sc., SPO 2022, with a movable handbook-style semester table.
 
 ## Getting started
 
@@ -31,18 +31,28 @@ scripts/            Reproducible handbook import
 tests/             Domain and rendering regression tests
 ```
 
-## Hosting on Cloudflare Pages
+## Hosting on Cloudflare
 
-This project uses a static Pages deployment configured in `wrangler.jsonc`.
+The app uses Cloudflare Workers static asset hosting, configured in `wrangler.jsonc`. There is no server-side Worker script: Cloudflare serves the production files from `dist/`.
+
+For GitHub deployment, select `mayasjain/kit-study-planner` in Cloudflare and use:
+
+| Setting           | Value                               |
+| ----------------- | ----------------------------------- |
+| Project name      | `kit-study-planner`                 |
+| Production branch | `main`                              |
+| Build command     | `npm run build`                     |
+| Deploy command    | `npx wrangler deploy`               |
+| Root directory    | Repository root (leave the default) |
+
+For a local deployment:
 
 ```sh
 npx wrangler login
 npm run deploy
 ```
 
-`deploy` checks formatting, runs tests, builds `dist/`, and uploads that build to the `kit-study-planner` Pages project on the production branch `main`. Only the public build is uploaded; browser-saved plans and local backups are not part of it.
-
-Pages Direct Upload is separate from Git-integrated Pages projects. If automatic deployments from GitHub are needed later, create a Git-integrated Pages project and use `npm run build` with output directory `dist`.
+`deploy` checks formatting, runs tests, builds the app, and uploads the static assets. Only the public build is uploaded; browser-saved plans and local backups are not part of it.
 
 A hosted website has separate browser storage from localhost. Export your current plan from Settings, then import it on the hosted site.
 
@@ -63,6 +73,6 @@ Dependencies, generated builds and temporary extraction files are ignored by Git
 python3 scripts/import_handbook.py /path/to/handbook.pdf
 ```
 
-See [handbook sources and planning behavior](docs/handbook.md) for the SPO source, module-credit discrepancies, saved-plan migrations and validation limits.
+See [handbook sources and planning behavior](docs/handbook.md) for the source edition, elective choices, saved-plan migrations and validation limits.
 
 This is an independent planner, not KIT Campus Management or an official KIT service.

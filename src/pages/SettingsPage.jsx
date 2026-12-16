@@ -1,6 +1,6 @@
 import React from "react";
 import { Trash2, Download, Upload } from "lucide-react";
-import { spoLink } from "../domain/catalogue.js";
+import { handbookLink } from "../domain/catalogue.js";
 import { PLAN_STORAGE_KEY as KEY, downloadBackup } from "../lib/storage.js";
 
 export default function SettingsPage({ plan, patch, find, setPlan, importFile }) {
@@ -54,7 +54,7 @@ export default function SettingsPage({ plan, patch, find, setPlan, importFile })
             </summary>
             <p>
               These entries and their exam history are retained for review. Their old credits do not
-              count toward the SPO 2026 roadmap.
+              count toward the SPO 2022 roadmap.
             </p>
             {plan.archivedPlacements.map((row, i) => {
               const m = find(row.moduleId);
@@ -79,22 +79,19 @@ export default function SettingsPage({ plan, patch, find, setPlan, importFile })
           </details>
         )}
         <p>
-          Active regulation: <b>SPO 2026</b> ·{" "}
-          <a href={spoLink()} target="_blank" rel="noreferrer">
-            Official regulation
+          Active regulation: <b>SPO 2022</b> ·{" "}
+          <a href={handbookLink()} target="_blank" rel="noreferrer">
+            Module handbook
           </a>
         </p>
-        {(plan.preSpo2026Backup || plan.preHandbookBackup) && (
+        {plan.preSpo2022Backup && (
           <button
             className="outline"
             onClick={() => {
-              downloadBackup(
-                plan.preSpo2026Backup || plan.preHandbookBackup,
-                "study-plan-before-spo-2026-correction.json",
-              );
+              downloadBackup(plan.preSpo2022Backup, "study-plan-before-spo-2022-correction.json");
             }}
           >
-            <Download size={16} /> Export plan before SPO 2026 correction
+            <Download size={16} /> Export plan before SPO 2022 correction
           </button>
         )}
         <p>

@@ -22,13 +22,12 @@ export default function Onboarding({ setPlan }) {
         <div className="callout">
           <AlertTriangle size={17} />{" "}
           <span>
-            <b>Handbook edition:</b> SPO 2026 · 12 October 2026. Start with the Informatik linear
-            algebra route (with LA 2 available as an optional choice) and Höhere Mathematik.
-            Elective subjects remain yours to choose.
+            <b>Handbook edition:</b> SPO 2022 · 10 September 2026. Start with the Informatik linear
+            algebra route and Höhere Mathematik. Elective subjects remain yours to choose.
           </span>
         </div>
         <label>Degree</label>
-        <div className="fixed-field">KIT Informatik B.Sc. · SPO 2026</div>
+        <div className="fixed-field">KIT Informatik B.Sc. · SPO 2022</div>
         <div className="two">
           <div>
             <label>Starting term</label>

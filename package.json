@@ -11,7 +11,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run format:check && npm test && npm run build",
-    "deploy": "npm run check && wrangler pages deploy dist --project-name kit-study-planner --branch main"
+    "deploy": "npm run check && wrangler deploy"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

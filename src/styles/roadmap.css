@@ -398,7 +398,24 @@
   opacity: 0.4;
 }
 .grid-module.is-passed {
-  border-top-color: #288358;
+  background: #d3f4dc;
+  border-color: #63aa78;
+  border-top-color: #25703d;
+}
+.grid-completion {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  margin-top: 3px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.grid-completion input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: #25703d;
 }
 .grid-placeholder {
   border: 1px dashed #b6c2cd;

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Plus } from "lucide-react";
 import Metric from "../components/Metric.jsx";
 import StudyGrid from "../components/StudyGrid.jsx";
@@ -11,6 +11,7 @@ export default function StudyPlanPage({
   reserved,
   placed,
   addMissingRequired,
+  setSearch,
   setPlan,
   patch,
   setActive,
@@ -19,6 +20,7 @@ export default function StudyPlanPage({
   setCategoryFilter,
   setPage,
 }) {
+  const [reservationSemester, setReservationSemester] = useState(null);
   return (
     <>
       <div className="metrics">
@@ -47,36 +49,63 @@ export default function StudyPlanPage({
         onChooseModule={(h) => {
           setAddTo(h.semester);
           setAddPlaceholder(h.id);
-          setCategoryFilter(
-            h.category === "Stammmodul"
-              ? "Wahlbereich Informatik"
-              : h.category === "Schlüsselqualifikationen"
-                ? "Überfachliche Qualifikationen"
-                : h.category === "Ergänzungsfach"
-                  ? ""
-                  : h.category,
-          );
+          setSearch("");
+          setCategoryFilter("");
           setPage("Catalogue");
         }}
         onAddModule={(n) => {
           setAddTo(n);
           setAddPlaceholder(null);
+          setSearch("");
           setCategoryFilter("");
           setPage("Catalogue");
         }}
-        onAddPlaceholder={(n) => {
-          const category = prompt(
-            "Placeholder category (e.g. Wahlbereich Informatik, Ergänzungsfach)",
-          );
-          if (!category) return;
-          const lp = Number(prompt("Reserved LP", "6"));
-          if (!Number.isFinite(lp) || lp <= 0) return;
-          patch((p) => {
-            p.placeholders.push({ id: crypto.randomUUID(), semester: n, category, lp });
-            return p;
-          });
-        }}
+        onAddPlaceholder={setReservationSemester}
       />
+      {reservationSemester && (
+        <form
+          className="panel"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            const lp = Number(data.get("lp"));
+            const category = String(data.get("category"));
+            patch((p) => {
+              p.placeholders.push({
+                id: crypto.randomUUID(),
+                semester: reservationSemester,
+                category,
+                lp,
+              });
+              return p;
+            });
+            setReservationSemester(null);
+          }}
+        >
+          <h2>Reserve credits for semester {reservationSemester}</h2>
+          <label>
+            Area
+            <select name="category" autoFocus>
+              {[
+                "Wahlbereich Informatik",
+                "Stammmodul",
+                "Ergänzungsfach",
+                "Schlüsselqualifikationen",
+              ].map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Reserved LP
+            <input name="lp" type="number" step="0.5" min="0.5" required defaultValue="6" />
+          </label>
+          <button className="primary">Reserve credits</button>
+          <button className="outline" type="button" onClick={() => setReservationSemester(null)}>
+            Cancel
+          </button>
+        </form>
+      )}
     </>
   );
 }

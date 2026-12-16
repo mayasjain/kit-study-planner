@@ -34,7 +34,7 @@ export function planAdvisories(plan) {
     if (m?.id === "M-INFO-107243")
       a.push({
         type: "warning",
-        text: "Telematics: this handbook permits first use only until 31 March 2027 (p. 17). Check eligibility before selecting it.",
+        text: "Telematics: this handbook permits first use only until 31 March 2027 (p. 19). Check eligibility before selecting it.",
       });
   }
   if (plan.placeholders.length)

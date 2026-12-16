@@ -3,27 +3,26 @@ export const roadmapColumns = [
   {
     id: "theory",
     label: "Theoretische Informatik",
-    credits: "17 LP",
+    credits: "18 LP",
     category: "Theoretische Informatik",
   },
   {
     id: "software",
-    label: "Softwareentwicklung",
-    credits: "24 LP",
-    category: "Software Entwicklung",
+    label: "Praktische Informatik",
+    credits: "48 LP",
+    category: "Praktische Informatik",
   },
-  { id: "core", label: "Weitere Kernfächer", credits: "20 LP", category: "Weitere Kernfächer" },
-  { id: "math", label: "Mathematik", credits: "34–46 LP", category: "Mathematik" },
+  { id: "math", label: "Mathematik", credits: "38–45 LP", category: "Mathematik" },
   {
     id: "technical",
     label: "Technische Informatik",
-    credits: "16 LP",
+    credits: "12 LP",
     category: "Technische Informatik",
   },
   {
     id: "elective",
     label: "Wahlbereich Informatik",
-    credits: "15–36 LP",
+    credits: "15–31 LP",
     category: "Wahlbereich Informatik",
   },
   { id: "supplement", label: "Ergänzungsfach", credits: "12–21 LP", category: "Ergänzungsfach" },
@@ -45,7 +44,7 @@ export function placeholderArea(placeholder) {
   if (placeholder.category === "Schlüsselqualifikationen") return "skills";
   return roadmapArea(placeholder);
 }
-export function moveRoadmapItem(plan, { kind, id, semester, offset = 0 }) {
+export function moveRoadmapItem(plan, { kind, id, semester, offset = 0, partIndex }) {
   if (!Number.isInteger(semester) || semester < 1 || semester > 30)
     throw Error("Choose a semester between 1 and 30.");
   if (!Number.isInteger(offset) || offset < 0) throw Error("Invalid teaching part.");
@@ -56,6 +55,22 @@ export function moveRoadmapItem(plan, { kind, id, semester, offset = 0 }) {
   const module = kind === "module" ? allModules(plan).find((m) => m.id === row.moduleId) : null;
   if (kind === "module" && !module) throw Error("Module details are unavailable.");
   const parts = kind === "module" ? placementWorkload(row, module) : [{ semester: row.semester }];
+  if (partIndex !== undefined) {
+    if (!module?.independentTeachingParts || !Number.isInteger(partIndex) || !parts[partIndex])
+      throw Error("Invalid teaching part.");
+    const dates = parts.map((part, index) => (index === partIndex ? semester : part.semester));
+    const start = Math.min(...dates);
+    const placement = { ...row, semester: start };
+    const offsets = dates.map((date) => date - start);
+    if (offsets.every((offset, i) => offset === module.workload[i].offset))
+      delete placement.partOffsets;
+    else placement.partOffsets = offsets;
+    return {
+      ...plan,
+      placements: plan.placements.map((p) => (p.id === id ? placement : p)),
+      semesters: Math.max(plan.semesters, ...dates),
+    };
+  }
   if (!parts.some((part) => part.semester - row.semester === offset))
     throw Error("Invalid teaching part.");
   const start = semester - offset;

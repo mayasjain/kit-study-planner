@@ -7,11 +7,10 @@ export default function RequirementsPage({ checks, earned, assigned, reserved, w
   return (
     <>
       <div className="panel">
-        <h2>SPO 2026 requirements</h2>
+        <h2>SPO 2022 requirements</h2>
         <p>
-          Degree rules use the SPO dated 20 May 2026 (§ 20), with module choices from the SPO 2026
-          handbook. Reservations do not satisfy selection requirements; earned credits are tracked
-          separately.
+          Checks use the SPO 2022 handbook dated 10 September 2026. Reserved credits count toward
+          planning coverage only.
         </p>
         {checks.map((c) => (
           <div className="requirement-row" key={c.label}>
@@ -57,17 +56,6 @@ export default function RequirementsPage({ checks, earned, assigned, reserved, w
         ) : (
           <p>No planning advisories detected.</p>
         )}
-      </div>
-      <div className="callout">
-        <AlertTriangle size={18} />
-        <span>
-          <b>Source discrepancy:</b> Page 11 describes LA 2 for Informatik as 6 LP; pages 15 and 111
-          list 5 LP, used here. The handbook also states a 43 LP combined elective/supplementary
-          cap, while SPO § 20 specifies the area ranges and at least 82 LP across mathematics,
-          electives and the supplementary subject. This unresolved handbook statement is shown here
-          instead of being enforced as a strict SPO rule. Registration order, subject combinations
-          and individual exceptions still need review.
-        </span>
       </div>
     </>
   );

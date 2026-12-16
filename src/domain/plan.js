@@ -6,12 +6,12 @@ import {
   RULESET_VERSION,
 } from "./catalogue.js";
 
-export const starterIds = [...requiredIds, "M-MATH-107738", "M-MATH-107701"];
+export const starterIds = [...requiredIds, "M-MATH-101305", "M-MATH-101307"];
 export const starterPlan = () => ({
   schemaVersion: 1,
   catalogueVersion: HANDBOOK_VERSION,
   rulesetVersion: RULESET_VERSION,
-  spo: "2026",
+  spo: "2022",
   startYear: 2026,
   startTerm: "WS",
   currentSemester: 1,
@@ -26,7 +26,7 @@ export const starterPlan = () => ({
     { semester: 4, category: "Wahlbereich Informatik", lp: 4 },
     { semester: 5, category: "Wahlbereich Informatik", lp: 9 },
     { semester: 5, category: "Ergänzungsfach", lp: 12 },
-    { semester: 6, category: "Wahlbereich Informatik", lp: 14 },
+    { semester: 6, category: "Wahlbereich Informatik", lp: 9 },
     { semester: 6, category: "Schlüsselqualifikationen", lp: 4 },
   ].map((p) => ({ ...p, id: crypto.randomUUID() })),
   attempts: [],
@@ -42,10 +42,34 @@ export const semesterName = (plan, n) => {
 export const allModules = (plan) => [...catalogue, ...(plan.customModules || [])];
 export const modulePassed = (plan, id) =>
   plan.attempts.some((x) => x.moduleId === id && x.status === "passed" && !x.componentId);
+export function setRoadmapCompletion(plan, moduleId, completed) {
+  if (modulePassed(plan, moduleId) === completed) return plan;
+  if (!completed) {
+    return {
+      ...plan,
+      attempts: plan.attempts.filter(
+        (a) => !(a.moduleId === moduleId && a.source === "roadmap-completion"),
+      ),
+    };
+  }
+  const attempt = {
+    id: crypto.randomUUID(),
+    moduleId,
+    semester: plan.currentSemester,
+    status: "passed",
+    source: "roadmap-completion",
+    createdAt: new Date().toISOString(),
+    date: "",
+    grade: "",
+  };
+  return { ...plan, attempts: [...plan.attempts, attempt] };
+}
 export const placementWorkload = (p, m) =>
-  m?.workload?.map((w) => ({ ...w, semester: p.semester + w.offset })) || [
-    { semester: p.semester, lp: m?.lp || 0 },
-  ];
+  m?.workload?.map((w, index) => ({
+    ...w,
+    partIndex: index,
+    semester: p.semester + (p.partOffsets?.[index] ?? w.offset),
+  })) || [{ semester: p.semester, lp: m?.lp || 0 }];
 export const semesterPlacements = (plan, n) =>
   plan.placements.flatMap((p) => {
     const m = allModules(plan).find((m2) => m2.id === p.moduleId);
@@ -55,6 +79,7 @@ export const semesterPlacements = (plan, n) =>
         ...p,
         plannedLp: w.lp,
         partLabel: w.label,
+        partIndex: w.partIndex,
         continuation: n !== p.semester,
         displaySemester: n,
       }));

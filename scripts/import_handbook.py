@@ -52,6 +52,23 @@ for c in components:
         'modeledPrerequisites': section(c['text'], 'Modellierte Voraussetzungen', assessment_fields[2:]),
     }
 
+# Chapter 3 defines which modules may fill each subject and selection block.
+structure = {}
+for page in range(15, 24):
+    for line in texts[page - 1].splitlines():
+        heading = re.fullmatch(r'3\.\d+ (.+)', line)
+        if heading:
+            area = heading[1]
+            group = None
+        elif '(Wahl:' in line or line == 'Pflichtbestandteile':
+            group = line.strip()
+        else:
+            row = re.match(r'^(M-[A-Z]+-\d+)\b', line)
+            if row:
+                entry = structure.setdefault(row[1], {'area': area, 'groups': []})
+                assert entry['area'] == area and group
+                entry['groups'].append(group)
+
 out = []
 for m in modules:
     t = m['text']
@@ -60,27 +77,29 @@ for m in modules:
         raise ValueError((m['id'], lp))
     membership = section(t, 'Bestandteil von:', ['Voraussetzung für:', 'Leistungspunkte'])
     table = section(t, 'Kennung', ['Erfolgskontrolle(n)', 'Voraussetzungen', 'Qualifikationsziele'])
-    component_ids = list(dict.fromkeys(re.findall(r'\bT-[A-Z]+-\d+\b', table)))
+    component_groups = {}
+    group = ''
+    for line in table.splitlines():
+        if line == 'Pflichtbestandteile' or '(Wahl:' in line:
+            group = line.strip()
+        for code in re.findall(r'\bT-[A-Z]+-\d+\b', line):
+            component_groups.setdefault(code, group)
+    component_ids = list(component_groups)
     missing = [x for x in component_ids if x not in component_map]
     for component_id in missing:
         component_map[component_id] = {'id': component_id, 'name': component_id, 'page': m['page'], 'lp': None, 'type': '', 'assessment': 'Listed in the module table; no separate assessment description found in this edition.', 'prerequisites': '', 'modeledPrerequisites': ''}
         print('No separate assessment description:', component_id)
-    if membership.startswith('Ergänzungsfach'):
-        area = membership.split(' (')[0].strip()
-    elif membership.startswith('Wahlbereich'):
-        area = 'Wahlbereich Informatik'
-    else:
-        area = membership.split(' (')[0].strip()
+    area = structure[m['id']]['area']
     out.append({k:m[k] for k in ['id','name','page']} | {
-        'lp': float(lp.split()[0].replace(',', '.')), 'category': area, 'membership': membership,
+        'lp': float(lp.split()[0].replace(',', '.')), 'category': area, 'membership': membership, 'groups': structure[m['id']]['groups'],
         'offering': ' '.join(section(t, 'Turnus', ['Dauer']).split()), 'duration': ' '.join(section(t, 'Dauer', ['Sprache', 'Level', 'Version']).split()),
         'language': ' '.join(section(t, 'Sprache', ['Level', 'Version']).split()), 'version': field(t, 'Version'),
         'assessment': section(t, 'Erfolgskontrolle(n)', assessment_fields),
         'prerequisites': section(t, 'Voraussetzungen', assessment_fields[1:]),
         'modeledPrerequisites': section(t, 'Modellierte Voraussetzungen', assessment_fields[2:]),
-        'components': [component_map[x] for x in component_ids],
+        'components': [component_map[x] | {'group': component_groups[x]} for x in component_ids],
     })
-assert len({m['id'] for m in out}) == len(out)
+assert {m['id'] for m in out} == set(structure) and len(out) == len(structure)
 Path('src/data/handbook.json').write_text(json.dumps(out, ensure_ascii=False, indent=2)+'\n')
 print(f'Imported {len(out)} modules and {len(component_map)} assessment descriptions.')
 print('Areas:', sorted({m['category'] for m in out}))

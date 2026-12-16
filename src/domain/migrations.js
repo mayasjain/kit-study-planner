@@ -1,8 +1,32 @@
-import { starterPlan, starterIds } from "./plan.js";
-import { recommended, requiredIds, HANDBOOK_VERSION, RULESET_VERSION } from "./catalogue.js";
+import { starterPlan } from "./plan.js";
+import { catalogue, HANDBOOK_VERSION, RULESET_VERSION } from "./catalogue.js";
 
 // Preserve pre-migration backups and never implicitly merge examination histories.
 const oldRecords = {
+  "M-INFO-107200": ["Advanced Data Structures", 5.0],
+  "M-INFO-105338": ["Authentisierung und Verschlüsselung", 4.0],
+  "M-INFO-107885": ["Bachelorarbeit", 15.0],
+  "M-INFO-107707": ["Berechenbarkeit und Komplexität", 5.0],
+  "M-INFO-107705": ["Betriebssysteme", 5.0],
+  "M-INFO-104921": ["Datenbanksysteme", 5.0],
+  "M-INFO-103455": ["Einführung in Rechnernetze", 5.0],
+  "M-INFO-106626": ["Engineering Self-Adaptive Systems", 3.0],
+  "M-INFO-107713": ["Ethik in der Informatik", 2.0],
+  "M-INFO-107706": ["Grundlagen der theoretischen Informatik", 6.0],
+  "M-INFO-107448": ["Hardware-efficient Artificial Intelligence", 3.0],
+  "M-MATH-107738": ["Höhere Mathematik", 15.0],
+  "M-INFO-100786": ["IT-Sicherheitsmanagement für vernetzte Systeme", 5.0],
+  "M-MATH-107701": ["Lineare Algebra 1 für die Fachrichtung Informatik", 9.0],
+  "M-MATH-107702": ["Lineare Algebra 2 für die Fachrichtung Informatik", 5.0],
+  "M-INFO-106102": ["Logical Foundations of Cyber-Physical Systems", 6.0],
+  "M-MATH-107704": ["Praktische Mathematik", 10.0],
+  "M-INFO-107796": ["Praxis der Software-Entwicklung", 9.0],
+  "M-INFO-107736": ["Programmieren 1", 5.0],
+  "M-INFO-107795": ["Programmieren 2", 5.0],
+  "M-INFO-107212": ["Software Product Line Engineering", 3.0],
+  "M-INFO-107737": ["Softwaretechnik 1", 5.0],
+  "M-INFO-107797": ["Technische Informatik", 11.0],
+
   prog: ["Programmieren", 5],
   gbi: ["Grundbegriffe der Informatik", 6],
   la: ["Lineare Algebra", 14],
@@ -17,146 +41,102 @@ const oldRecords = {
   thesis: ["Bachelorarbeit", 15],
 };
 const equivalent = {
-  prog: "M-INFO-107736",
+  prog: "M-INFO-101174",
+  gbi: "M-INFO-101170",
   algo: "M-INFO-100030",
-  hm: "M-MATH-107738",
-  swt: "M-INFO-107737",
-  bs: "M-INFO-107705",
-  dbs: "M-INFO-104921",
-  rn: "M-INFO-103455",
+  hm: "M-MATH-101305",
+  swt: "M-INFO-101175",
+  bs: "M-INFO-101177",
+  tgi: "M-INFO-101172",
   ki: "M-INFO-106014",
-  thesis: "M-INFO-107885",
+  thesis: "M-INFO-106111",
+};
+
+const previousStarts = {
+  "M-INFO-107706": 1,
+  "M-INFO-100030": 2,
+  "M-INFO-107707": 3,
+  "M-INFO-107736": 1,
+  "M-INFO-107737": 2,
+  "M-INFO-107795": 2,
+  "M-INFO-107796": 3,
+  "M-INFO-107797": 1,
+  "M-INFO-107705": 3,
+  "M-INFO-104921": 4,
+  "M-INFO-103455": 4,
+  "M-INFO-106014": 5,
+  "M-INFO-106015": 4,
+  "M-MATH-107704": 3,
+  "M-INFO-107713": 1,
+  "M-INFO-107885": 6,
+  "M-INFO-101181": 3,
+  "M-MATH-107738": 2,
+  "M-MATH-107701": 1,
 };
 export function migratePlan(input) {
   const p = structuredClone(input);
-  p.customModules ??= [];
-  p.placeholders ??= [];
-  p.attempts ??= [];
   if (
     p.catalogueVersion === HANDBOOK_VERSION &&
     p.rulesetVersion === RULESET_VERSION &&
-    p.spo === "2026"
+    p.spo === "2022"
   )
     return p;
-  p.preHandbookBackup ??= structuredClone(input);
-  p.preSpo2026Backup ??= structuredClone(input);
-  const used = new Set([...p.placements, ...p.attempts].map((x) => x.moduleId));
-  const customIds = new Set(p.customModules.map((m) => m.id));
-  const remap = {};
-  for (const oldId of used) {
-    if (!oldRecords[oldId] || customIds.has(oldId)) continue;
-    const dest = equivalent[oldId];
-    if (dest && !used.has(dest)) {
-      remap[oldId] = dest;
-      continue;
-    }
-    const [name, lp] = oldRecords[oldId];
-    p.customModules.push({
-      id: oldId,
-      name,
-      lp,
-      category: "Legacy / needs review",
-      source: "legacy",
-    });
-  }
-  for (const row of [...p.placements, ...p.attempts])
-    row.moduleId = remap[row.moduleId] || row.moduleId;
-  const uneditedPrototype =
-    !p.attempts.length &&
-    !p.customModules.some((m) => m.source !== "legacy") &&
-    (() => {
-      const original = input.preHandbookBackup || input;
-      const originalSemesters = {
-        prog: 1,
-        gbi: 1,
-        la: 1,
-        algo: 2,
-        hm: 2,
-        swt: 3,
-        bs: 3,
-        tgi: 3,
-        dbs: 4,
-        rn: 4,
-        ki: 5,
-        thesis: 6,
-      };
-      return (
-        original.placements.length === 12 &&
-        original.placements.every((row) => originalSemesters[row.moduleId] === row.semester) &&
-        original.placeholders?.length === 3 &&
-        original.placeholders.every((row) => row.lp === 6) &&
-        p.placements.length === 12 &&
-        p.placements.every((row) => {
-          const oldId =
-            Object.keys(equivalent).find((id) => equivalent[id] === row.moduleId) || row.moduleId;
-          return originalSemesters[oldId] === row.semester;
-        }) &&
-        p.placeholders.length === 3 &&
-        p.placeholders.every((row) =>
-          original.placeholders.some(
-            (old) =>
-              old.category === row.category && old.semester === row.semester && old.lp === row.lp,
-          ),
-        )
-      );
-    })();
-  const previousStarterIds = [...starterIds, "M-MATH-107702"];
-  const uneditedPreviousStarter =
-    input.catalogueVersion === HANDBOOK_VERSION &&
+  p.preSpo2022Backup = structuredClone(input);
+  p.customModules ??= [];
+  p.placeholders ??= [];
+  p.attempts ??= [];
+  const fresh = starterPlan();
+  const priorSlots = [
+    [4, "Stammmodul", 6],
+    [4, "Wahlbereich Informatik", 4],
+    [5, "Wahlbereich Informatik", 9],
+    [5, "Ergänzungsfach", 12],
+    [6, "Wahlbereich Informatik", 14],
+    [6, "Schlüsselqualifikationen", 4],
+  ];
+  const matchesStarter =
+    Object.entries(previousStarts).every(([id, n]) =>
+      p.placements.some((row) => row.moduleId === id && row.semester === n),
+    ) &&
+    p.placements.length === Object.keys(previousStarts).length &&
+    priorSlots.length === p.placeholders.length &&
+    priorSlots.every(([n, c, lp]) =>
+      p.placeholders.some((row) => row.semester === n && row.category === c && row.lp === lp),
+    );
+  if (
+    matchesStarter &&
     !p.attempts.length &&
     !p.customModules.length &&
-    p.placements.length === previousStarterIds.length &&
-    previousStarterIds.every((id) =>
-      p.placements.some((row) => row.moduleId === id && row.semester === recommended[id]),
-    ) &&
-    p.placeholders.length === 6 &&
-    [
-      [4, "Stammmodul", 6],
-      [4, "Wahlbereich Informatik", 4],
-      [5, "Wahlbereich Informatik", 9],
-      [5, "Ergänzungsfach", 12],
-      [6, "Wahlbereich Informatik", 9],
-      [6, "Schlüsselqualifikationen", 4],
-    ].every(([semester, category, lp]) =>
-      p.placeholders.some(
-        (row) => row.semester === semester && row.category === category && row.lp === lp,
-      ),
-    );
-  if (uneditedPrototype || uneditedPreviousStarter) {
-    const fresh = starterPlan();
+    !Object.keys(p.examDates || {}).length
+  ) {
     p.placements = fresh.placements;
     p.placeholders = fresh.placeholders;
-    p.customModules = p.customModules.filter((m) => m.source !== "legacy");
   } else {
-    const legacy = p.placements.filter((row) =>
-      p.customModules.some((m) => m.id === row.moduleId && m.source === "legacy"),
-    );
-    p.archivedPlacements = [...(p.archivedPlacements || []), ...legacy];
-    p.placements = p.placements.filter((row) => !legacy.includes(row));
-    if (legacy.length) {
-      for (const id of requiredIds)
-        if (!p.placements.some((row) => row.moduleId === id)) {
-          p.placements.push({ id: crypto.randomUUID(), moduleId: id, semester: recommended[id] });
-        }
-      if (!p.placements.some((row) => ["M-MATH-107738", "M-MATH-101306"].includes(row.moduleId)))
-        p.placements.push({ id: crypto.randomUUID(), moduleId: "M-MATH-107738", semester: 2 });
-      if (!p.placements.some((row) => ["M-MATH-107701", "M-MATH-101309"].includes(row.moduleId))) {
-        p.placements.push({
-          id: crypto.randomUUID(),
-          moduleId: "M-MATH-107701",
-          semester: legacy.find((row) => row.moduleId === "la")?.semester || 1,
-        });
+    const known = new Set(catalogue.map((m) => m.id));
+    const used = new Set([...p.placements, ...p.attempts].map((row) => row.moduleId));
+    for (const id of used) {
+      if (known.has(id) || p.customModules.some((m) => m.id === id)) continue;
+      const dest = equivalent[id];
+      if (dest && !used.has(dest)) {
+        for (const row of [...p.placements, ...p.attempts])
+          if (row.moduleId === id) row.moduleId = dest;
+      } else {
+        const [name, lp] = oldRecords[id] || [id, 0];
+        p.customModules.push({ id, name, lp, category: "Legacy / needs review", source: "legacy" });
       }
     }
+    const legacy = new Set(p.customModules.filter((m) => m.source === "legacy").map((m) => m.id));
+    p.archivedPlacements = [
+      ...(p.archivedPlacements || []),
+      ...p.placements.filter((row) => legacy.has(row.moduleId)),
+    ];
+    p.placements = p.placements.filter((row) => !legacy.has(row.moduleId));
   }
-  p.semesters = Math.max(
-    p.semesters || 6,
-    p.currentSemester || 1,
-    ...p.placements.map((row) => row.semester),
-  );
-  p.spo = "2026";
-  p.catalogueVersion = HANDBOOK_VERSION;
-  p.rulesetVersion = RULESET_VERSION;
-  p.handbookMigration = true;
-  return p;
+  return {
+    ...p,
+    spo: "2022",
+    catalogueVersion: HANDBOOK_VERSION,
+    rulesetVersion: RULESET_VERSION,
+    handbookMigration: true,
+  };
 }

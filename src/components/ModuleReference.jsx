@@ -23,16 +23,13 @@ export default function ModuleReference({ module: m, expanded = false }) {
         </a>
         {m.workload && (
           <p>
-            Teaching plan: {m.workload.map((w) => `${w.label} (${w.lp} LP)`).join(" → ")}. Move the
-            module by changing its starting semester.
+            Teaching plan: {m.workload.map((w) => `${w.label} (${w.lp} LP)`).join(" → ")}.{" "}
+            {m.independentTeachingParts
+              ? "DT and RO can be planned in the same semester and share one exam."
+              : "Move the module by changing its starting semester."}
           </p>
         )}
-        {m.id === "M-MATH-107702" && (
-          <p>
-            5 LP according to the module entry and degree table. The introductory text on p. 11
-            instead states 6 LP.
-          </p>
-        )}
+        <p>{m.groups.join(" · ")}</p>
         {m.id === "M-INFO-107243" && (
           <p>First use permitted until 31 March 2027 in this handbook edition.</p>
         )}
