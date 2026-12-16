@@ -747,6 +747,14 @@ dialog.module-dialog {
   flex-shrink: 0;
   accent-color: #277648;
 }
+.module-completion-row select {
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid #b6c6d2;
+  border-radius: 6px;
+  background: #fff;
+  color: #233744;
+}
 .module-completion-row strong,
 .module-completion-row small {
   display: block;

@@ -47,27 +47,61 @@ const workloads = {
     ["Analysis 2", 9],
   ],
   "M-MATH-101307": [
-    ["Lineare Algebra I für Informatik", 9],
-    ["Lineare Algebra II für Informatik", 5],
+    [
+      "Lineare Algebra I für Informatik",
+      9,
+      "T-MATH-103215",
+      0,
+      undefined,
+      { requiredAnyComponentIds: [["T-MATH-102238", "T-MATH-102240"]] },
+    ],
+    ["Lineare Algebra II für Informatik", 5, "T-MATH-102241", 1],
   ],
   "M-MATH-101309": [
-    ["Lineare Algebra 1", 9],
-    ["Lineare Algebra 2", 9],
+    [
+      "Lineare Algebra 1",
+      9,
+      "T-MATH-106338",
+      0,
+      undefined,
+      { requiredComponentIds: ["T-MATH-102249"] },
+    ],
+    [
+      "Lineare Algebra 2",
+      9,
+      "T-MATH-106339",
+      1,
+      undefined,
+      { requiredComponentIds: ["T-MATH-102259"] },
+    ],
   ],
 };
 export const catalogue = handbook.map((m) => ({
   ...m,
   suggested: recommended[m.id],
-  independentTeachingParts: ["M-INFO-101178", "M-INFO-101180", "M-MATH-101308"].includes(m.id),
-  independentCompletionParts: ["M-INFO-101178", "M-INFO-101180", "M-MATH-101308"].includes(m.id),
+  independentTeachingParts: [
+    "M-INFO-101178",
+    "M-INFO-101180",
+    "M-MATH-101308",
+    "M-MATH-101307",
+    "M-MATH-101309",
+  ].includes(m.id),
+  independentCompletionParts: [
+    "M-INFO-101178",
+    "M-INFO-101180",
+    "M-MATH-101308",
+    "M-MATH-101307",
+    "M-MATH-101309",
+  ].includes(m.id),
   combineTeachingParts: m.id === "M-INFO-101180",
   workload: workloads[m.id]?.map(
-    ([label, lp, componentId, workloadOffset, completionId], index) => ({
+    ([label, lp, componentId, workloadOffset, completionId, completionRequirements], index) => ({
       label,
       lp,
       componentId,
       offset: workloadOffset ?? index,
       completionId,
+      ...completionRequirements,
     }),
   ),
   required:

@@ -1,7 +1,9 @@
 import React from "react";
 import {
   completionPartPassed,
+  moduleEarnedLp,
   modulePassed,
+  setModuleCompletedLp,
   setRoadmapCompletion,
   setRoadmapPartCompletion,
 } from "../domain/plan.js";
@@ -14,6 +16,43 @@ export default function ModuleCompletion({
   partIndex,
 }) {
   const passed = modulePassed(plan, m.id);
+  if (m.id === "M-INFO-101723") {
+    const completedLp = moduleEarnedLp(plan, m);
+    const recordedPass = plan.attempts.some(
+      (a) =>
+        a.moduleId === m.id &&
+        a.status === "passed" &&
+        !a.componentId &&
+        !a.partId &&
+        a.source !== "roadmap-completion",
+    );
+    return (
+      <div className={expanded ? "module-completion-row" : "grid-completion skill-credit-progress"}>
+        <label>
+          <strong>ECTS completed</strong>
+          <select
+            aria-label="Completed ECTS for Schlüsselqualifikationen"
+            value={completedLp}
+            disabled={recordedPass}
+            onChange={(event) =>
+              onChange((previous) =>
+                setModuleCompletedLp(previous, m.id, Number(event.target.value)),
+              )
+            }
+          >
+            {Array.from({ length: 9 }, (_, index) => index / 2).map((lp) => (
+              <option key={lp} value={lp}>
+                {lp} LP
+              </option>
+            ))}
+          </select>
+        </label>
+        {expanded && (
+          <small>{recordedPass ? "Pass recorded in Exams" : `${completedLp} / ${m.lp} LP`}</small>
+        )}
+      </div>
+    );
+  }
   if (m.independentCompletionParts) {
     return (
       <div className={expanded ? "module-completion-row" : "grid-completion"}>
@@ -21,7 +60,7 @@ export default function ModuleCompletion({
           .filter((_, index) => partIndex === undefined || index === partIndex)
           .map((part) => {
             const partPassed = completionPartPassed(plan, m.id, part);
-            const recordedPass = plan.attempts.some(
+            const recordedAttempt = plan.attempts.some(
               (a) =>
                 a.moduleId === m.id &&
                 a.componentId === part.componentId &&
@@ -29,6 +68,7 @@ export default function ModuleCompletion({
                 a.status === "passed" &&
                 a.source !== "roadmap-completion",
             );
+            const recordedPass = recordedAttempt && partPassed;
             return (
               <label
                 key={part.completionId || part.componentId}
@@ -62,7 +102,7 @@ export default function ModuleCompletion({
                     </small>
                   </span>
                 ) : (
-                  part.label
+                  "Completed"
                 )}
               </label>
             );

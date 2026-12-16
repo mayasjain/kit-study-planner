@@ -12,6 +12,8 @@ import {
   canSplitCourseReservations,
   splitCourseReservations,
   matchesReservationSlot,
+  selectionIssue,
+  degreeChecks,
 } from "../src/domain/index.js";
 import {
   roadmapColumns,
@@ -242,7 +244,17 @@ test("course-slot templates create LP-matched selectable modules without duplica
   );
   assert.deepEqual(
     slotsFor(elective, "Wahlbereich Informatik").map((slot) => slot.lp),
-    [6, 6, 4, 6],
+    [6, 4, 6],
+  );
+  assert.deepEqual(
+    slotsFor(elective, "Stammmodul").map((slot) => slot.lp),
+    [6],
+  );
+  assert.equal(
+    slotsFor(elective, "Stammmodul").reduce((sum, slot) => sum + slot.lp, 0) +
+      slotsFor(elective, "Wahlbereich Informatik").reduce((sum, slot) => sum + slot.lp, 0) +
+      3,
+    25,
   );
   assert.ok(
     plan.placeholders.some((slot) => slot.category === "Wahlbereich Informatik" && slot.lp === 9),
@@ -273,7 +285,7 @@ test("course-slot templates create LP-matched selectable modules without duplica
   );
   assert.deepEqual(
     allElectiveSlots.map((slot) => slot.lp),
-    [3, 6, 6, 4, 6],
+    [3, 6, 4, 6],
   );
   assert.ok(
     allElectiveSlots.some((slot) =>
@@ -282,6 +294,32 @@ test("course-slot templates create LP-matched selectable modules without duplica
         slot,
       ),
     ),
+  );
+});
+
+test("the BWL 6/6/9 layout accounts for selected courses and accepts Financial Data Science", () => {
+  const plan = starterPlan();
+  for (const [index, moduleId] of ["M-WIWI-105769", "M-WIWI-105768"].entries())
+    plan.placements.push({ id: `bwl-${index}`, moduleId, semester: 4 });
+
+  assert.equal(canSplitCourseReservations(plan, "supplement"), true);
+  const arranged = splitCourseReservations(plan, "supplement"),
+    slot = arranged.placeholders.find(
+      (placeholder) => placeholder.courseSlot && placeholder.category === "Ergänzungsfach",
+    ),
+    financialDataScience = allModules(plan).find((module) => module.id === "M-WIWI-105610");
+
+  assert.equal(slot.lp, 9);
+  assert.equal(matchesReservationSlot(financialDataScience, slot), true);
+  assert.equal(selectionIssue(plan, financialDataScience.id), "");
+  plan.placements.push({
+    id: "bwl-financial-data-science",
+    moduleId: financialDataScience.id,
+    semester: slot.semester,
+  });
+  assert.equal(
+    degreeChecks(plan).find((check) => check.label === "Supplementary subject").ok,
+    true,
   );
 });
 
@@ -322,6 +360,17 @@ test("Praktische Mathematik parts can be completed and credited independently", 
   assert.equal(modulePassed(bothDone, id), true);
   assert.equal(moduleEarnedLp(bothDone, module), 9);
   assert.equal(modulePassed(setRoadmapPartCompletion(bothDone, id, probability, false), id), false);
+  const cards = [
+    ...render(probabilityDone).matchAll(
+      /<article class="grid-module area-math[^>]*>[\s\S]*?<\/article>/g,
+    ),
+  ].map(([markup]) => markup);
+  assert.ok(
+    cards.find((markup) => markup.includes("Wahrscheinlichkeitstheorie"))?.includes("is-passed"),
+  );
+  assert.ok(
+    !cards.find((markup) => markup.includes("Numerische Mathematik"))?.includes("is-passed"),
+  );
 });
 
 test("mathematics split cards each show only their own completion control", () => {
@@ -343,6 +392,7 @@ test("mathematics split cards each show only their own completion control", () =
     cards[0].includes('aria-label="Move Wahrscheinlichkeitstheorie und Statistik to semester"'),
   );
   assert.ok(cards[1].includes('aria-label="Move Numerische Mathematik to semester"'));
+  assert.ok(cards.every((card) => card.includes(">Completed</label>")));
 });
 
 test("communication and technical-informatics courses complete independently", async () => {
@@ -365,6 +415,97 @@ test("communication and technical-informatics courses complete independently", a
     assert.equal(modulePassed(bothDone, id), true);
     assert.equal(moduleEarnedLp(bothDone, module), module.lp);
   }
+});
+
+test("LA I and II complete and earn LP independently, honoring their exercise certificates", async () => {
+  const { completionPartPassed, moduleEarnedLp, modulePassed } =
+    await import("../src/domain/plan.js");
+  const plan = starterPlan();
+
+  for (const [id, firstExam, secondExam, firstCertificate, secondCertificate, expectedLp] of [
+    ["M-MATH-101307", "T-MATH-103215", "T-MATH-102241", "T-MATH-102238", "T-MATH-102240", 14],
+    ["M-MATH-101309", "T-MATH-106338", "T-MATH-106339", "T-MATH-102249", "T-MATH-102259", 18],
+  ]) {
+    const module = allModules(plan).find((entry) => entry.id === id);
+    if (!find(plan, id)) plan.placements.push({ id: `${id}-placement`, moduleId: id, semester: 1 });
+    const [first, second] = module.workload;
+    let progress = {
+      ...plan,
+      attempts: [{ id: `${id}-la1`, moduleId: id, componentId: firstExam, status: "passed" }],
+    };
+
+    assert.equal(completionPartPassed(progress, id, first), false);
+    progress.attempts.push({
+      id: `${id}-certificate1`,
+      moduleId: id,
+      componentId: firstCertificate,
+      status: "passed",
+    });
+    assert.equal(completionPartPassed(progress, id, first), true);
+    assert.equal(completionPartPassed(progress, id, second), false);
+    assert.equal(moduleEarnedLp(progress, module), first.lp);
+    const firstCard = [
+      ...render(progress).matchAll(
+        /<article class="grid-module area-math[^>]*>[\s\S]*?<\/article>/g,
+      ),
+    ]
+      .map(([markup]) => markup)
+      .find((markup) => markup.includes(`aria-label="Completed: ${first.label}"`));
+    assert.ok(firstCard?.includes("is-passed"));
+    assert.ok(firstCard?.includes(">Completed</label>"));
+
+    progress.attempts.push({
+      id: `${id}-la2`,
+      moduleId: id,
+      componentId: secondExam,
+      status: "passed",
+    });
+    if (second.requiredComponentIds) {
+      assert.equal(completionPartPassed(progress, id, second), false);
+      progress.attempts.push({
+        id: `${id}-certificate2`,
+        moduleId: id,
+        componentId: secondCertificate,
+        status: "passed",
+      });
+    }
+    assert.equal(completionPartPassed(progress, id, second), true);
+    assert.equal(modulePassed(progress, id), true);
+    assert.equal(moduleEarnedLp(progress, module), expectedLp);
+  }
+});
+
+test("the combined Technische Informatik card keeps DT and RO accessible without duplicate visible labels", () => {
+  const card = render(starterPlan()).match(
+    /<article class="grid-module area-technical[^>]*>[\s\S]*?<\/article>/,
+  )?.[0];
+  assert.ok(card);
+  assert.equal((card.match(/>Completed<\/label>/g) || []).length, 2);
+  assert.ok(card.includes('aria-label="Completed: Digitaltechnik und Entwurfsverfahren"'));
+  assert.ok(card.includes('aria-label="Completed: Rechnerorganisation"'));
+  assert.ok(!card.includes(">Digitaltechnik und Entwurfsverfahren</label>"));
+  assert.ok(!card.includes(">Rechnerorganisation</label>"));
+});
+
+test("Schlüsselqualifikationen allows manual partial LP progress up to its 4-LP value", async () => {
+  const { moduleEarnedLp, modulePassed, setModuleCompletedLp } =
+    await import("../src/domain/plan.js");
+  const plan = starterPlan(),
+    id = "M-INFO-101723",
+    module = allModules(plan).find((entry) => entry.id === id);
+  plan.placements.push({ id: "skills-placement", moduleId: id, semester: 6 });
+
+  const partial = setModuleCompletedLp(plan, id, 1.5);
+  assert.equal(moduleEarnedLp(partial, module), 1.5);
+  assert.equal(modulePassed(partial, id), false);
+  assert.equal(moduleEarnedLp(plan, module), 0);
+  assert.throws(() => setModuleCompletedLp(partial, id, 4.5), /between 0 and 4/);
+  assert.throws(() => setModuleCompletedLp(partial, id, 1.25), /0.5 LP increments/);
+
+  const complete = setModuleCompletedLp(partial, id, 4);
+  assert.equal(moduleEarnedLp(complete, module), 4);
+  assert.equal(modulePassed(complete, id), true);
+  assert.ok(render(complete).includes('aria-label="Completed ECTS for Schlüsselqualifikationen"'));
 });
 
 test("Praktische Mathematik teaching parts can be moved to separate semesters", () => {

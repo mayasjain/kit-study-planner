@@ -39,6 +39,26 @@ export const semesterName = (plan, n) => {
   const year = plan.startYear + Math.floor((offset + (plan.startTerm === "SS" ? 1 : 0)) / 2);
   return isWinter ? `WS ${year}/${String((year + 1) % 100).padStart(2, "0")}` : `SS ${year}`;
 };
+export function setModuleCompletedLp(plan, moduleId, completedLp) {
+  const module = catalogue.find((m) => m.id === moduleId);
+  if (moduleId !== skillsModuleId || !module)
+    throw Error("Manual LP progress is only supported for Schlüsselqualifikationen.");
+  if (
+    !Number.isFinite(completedLp) ||
+    completedLp < 0 ||
+    completedLp > module.lp ||
+    !Number.isInteger(completedLp * 2)
+  )
+    throw Error(`Choose a completed LP amount between 0 and ${module.lp} in 0.5 LP increments.`);
+  if (!plan.placements.some((placement) => placement.moduleId === moduleId))
+    throw Error("Add Schlüsselqualifikationen to the study plan before recording completed LP.");
+  return {
+    ...plan,
+    placements: plan.placements.map((placement) =>
+      placement.moduleId === moduleId ? { ...placement, completedLp } : placement,
+    ),
+  };
+}
 export const allModules = (plan) => [...catalogue, ...(plan.customModules || [])];
 const courseSlotTemplates = {
   supplement: {
@@ -50,42 +70,76 @@ const courseSlotTemplates = {
     ],
   },
   elective: {
-    category: "Wahlbereich Informatik",
     slots: [
-      { semester: 4, lp: 3 },
-      { semester: 4, lp: 6 },
-      { semester: 5, lp: 6 },
-      { semester: 5, lp: 4 },
-      { semester: 6, lp: 6 },
+      { semester: 4, category: "Wahlbereich Informatik", lp: 3 },
+      { semester: 4, category: "Stammmodul", lp: 6 },
+      { semester: 5, category: "Wahlbereich Informatik", lp: 6 },
+      { semester: 5, category: "Wahlbereich Informatik", lp: 4 },
+      { semester: 6, category: "Wahlbereich Informatik", lp: 6 },
     ],
   },
 };
-export const canSplitCourseReservations = (plan, type) => {
+function remainingCourseSlots(plan, type) {
+  const template = courseSlotTemplates[type];
+  if (!template) return null;
+  const slots = template.slots.map((slot) => ({
+    ...slot,
+    category: slot.category || template.category,
+  }));
   const modules = allModules(plan);
-  if (type === "supplement")
-    return !plan.placements.some((p) =>
-      modules.find((m) => m.id === p.moduleId)?.category?.startsWith("Ergänzungsfach"),
+  const selected = plan.placements
+    .map((placement) => modules.find((module) => module.id === placement.moduleId))
+    .filter(
+      (module) =>
+        module?.source === "handbook" &&
+        (type === "supplement"
+          ? module.category.startsWith("Ergänzungsfach")
+          : module.category === "Wahlbereich Informatik"),
     );
-  if (type === "elective")
-    return !plan.placements.some((p) => {
-      const module = modules.find((m) => m.id === p.moduleId);
-      return module?.category === "Wahlbereich Informatik" && module.id !== "M-INFO-101181";
-    });
-  return false;
+  for (const module of selected) {
+    const slotIndex = slots.findIndex(
+      (slot) =>
+        slot.lp === module.lp &&
+        (type === "supplement"
+          ? slot.category === "Ergänzungsfach"
+          : module.id === "M-INFO-101181"
+            ? slot.lp === 3 && slot.category === "Wahlbereich Informatik"
+            : module.core
+              ? slot.category === "Stammmodul"
+              : slot.category === "Wahlbereich Informatik"),
+    );
+    if (slotIndex < 0) return null;
+    slots.splice(slotIndex, 1);
+  }
+  return slots;
+}
+export const canSplitCourseReservations = (plan, type) => {
+  const slots = remainingCourseSlots(plan, type);
+  return (
+    slots !== null &&
+    (slots.length > 0 ||
+      plan.placeholders.some((placeholder) =>
+        type === "supplement"
+          ? placeholder.category === "Ergänzungsfach"
+          : [
+              "Stammmodul",
+              "Wahlbereich Informatik",
+              "Wahlbereich",
+              "Wahlmodul",
+              "Wahlmodule",
+            ].includes(placeholder.category),
+      ))
+  );
 };
 export function splitCourseReservations(plan, type) {
   const template = courseSlotTemplates[type];
   if (!template) throw Error("Choose an available course-slot layout.");
-  if (!canSplitCourseReservations(plan, type))
-    throw Error("Remove selected courses in this area before creating course slots.");
+  const slots = remainingCourseSlots(plan, type);
+  if (slots === null) throw Error("Some selected courses do not match this course-slot layout.");
   const categories =
     type === "elective"
-      ? ["Wahlbereich Informatik", "Wahlbereich", "Wahlmodul", "Wahlmodule"]
+      ? ["Stammmodul", "Wahlbereich Informatik", "Wahlbereich", "Wahlmodul", "Wahlmodule"]
       : [template.category];
-  const slots =
-    type === "elective" && plan.placements.some((p) => p.moduleId === "M-INFO-101181")
-      ? template.slots.filter((slot) => slot.lp !== 3)
-      : template.slots;
   return {
     ...plan,
     placeholders: [
@@ -93,25 +147,46 @@ export function splitCourseReservations(plan, type) {
       ...slots.map((slot) => ({
         ...slot,
         id: crypto.randomUUID(),
-        category: template.category,
         courseSlot: true,
       })),
     ],
   };
 }
+const skillsModuleId = "M-INFO-101723";
+const reportedModuleLp = (plan, id) =>
+  Math.max(
+    0,
+    ...plan.placements
+      .filter((placement) => placement.moduleId === id)
+      .map((p) => p.completedLp || 0),
+  );
+const passedComponentLp = (plan, module) =>
+  Math.min(
+    module.lp,
+    module.components
+      .filter((component) => componentPassed(plan, module.id, component.id))
+      .reduce((total, component) => total + component.lp, 0),
+  );
 export const componentPassed = (plan, id, componentId) =>
   plan.attempts.some(
     (x) => x.moduleId === id && x.componentId === componentId && x.status === "passed",
   );
 export const completionPartPassed = (plan, id, part) =>
-  (part.componentId && componentPassed(plan, id, part.componentId)) ||
   plan.attempts.some(
     (x) =>
       x.moduleId === id &&
       x.partId === (part.completionId || part.componentId) &&
       x.source === "roadmap-completion" &&
       x.status === "passed",
-  );
+  ) ||
+  (!!part.componentId &&
+    componentPassed(plan, id, part.componentId) &&
+    (part.requiredComponentIds || []).every((componentId) =>
+      componentPassed(plan, id, componentId),
+    ) &&
+    (part.requiredAnyComponentIds || []).every((componentIds) =>
+      componentIds.some((componentId) => componentPassed(plan, id, componentId)),
+    ));
 export const modulePassed = (plan, id) => {
   if (
     plan.attempts.some(
@@ -120,12 +195,21 @@ export const modulePassed = (plan, id) => {
   )
     return true;
   const module = catalogue.find((m) => m.id === id);
+  if (
+    module?.id === skillsModuleId &&
+    Math.max(reportedModuleLp(plan, id), passedComponentLp(plan, module)) >= module.lp
+  )
+    return true;
   return (
     !!module?.independentCompletionParts &&
     module.workload.every((part) => completionPartPassed(plan, id, part))
   );
 };
 export const moduleEarnedLp = (plan, module) => {
+  if (module.id === skillsModuleId) {
+    if (modulePassed(plan, module.id)) return module.lp;
+    return Math.max(reportedModuleLp(plan, module.id), passedComponentLp(plan, module));
+  }
   if (modulePassed(plan, module.id)) return module.lp;
   if (!module.independentCompletionParts) return 0;
   return module.workload.reduce(

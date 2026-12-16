@@ -128,7 +128,7 @@ function subjectRule(modules) {
     case "Ergänzungsfach Betriebswirtschaftslehre":
       return [
         group("Pflicht Betriebs").length >= 2 && modules.length >= 3,
-        "Choose two Pflicht modules and at least one further listed module.",
+        "Choose two Pflicht modules and at least one further listed module, such as Financial Data Science.",
         18,
         22,
       ];

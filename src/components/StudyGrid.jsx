@@ -8,6 +8,7 @@ import {
   placementWorkload,
   semesterName,
   modulePassed,
+  completionPartPassed,
   canSplitCourseReservations,
   splitCourseReservations,
 } from "../domain/index.js";
@@ -56,8 +57,8 @@ export default function StudyGrid({
       onChange(splitCourseReservations(plan, type));
       setMessage(
         type === "supplement"
-          ? "Ergänzungsfach course slots created: 6, 6 and 9 LP."
-          : "Wahlbereich course slots created. The selected 3-LP Proseminar is already counted.",
+          ? "Remaining Ergänzungsfach slots created; matching selected modules are counted."
+          : "Remaining Wahlbereich slots created; matching selected modules are counted.",
       );
     } catch (error) {
       setMessage(error.message);
@@ -169,7 +170,11 @@ export default function StudyGrid({
       partIndex: m.independentTeachingParts && !combined ? row.partIndex : undefined,
       multi: !!m.workload && (!m.independentTeachingParts || combined),
     };
-    const passed = modulePassed(plan, m.id);
+    const completionPart =
+      m.independentCompletionParts && !combined ? workload[row.partIndex] : null;
+    const passed = completionPart
+      ? completionPartPassed(plan, m.id, completionPart)
+      : modulePassed(plan, m.id);
     return (
       <article
         key={`${row.id}-${row.partIndex ?? 0}`}
@@ -384,8 +389,8 @@ export default function StudyGrid({
           </button>
         </div>
         <small>
-          The 3-LP Proseminar is already selected when present, so the Wahlbereich template adds
-          only the remaining course slots.
+          The 3-LP Proseminar and any matching selected modules are counted already. The layout
+          includes the 6-LP Stammmodul slot.
         </small>
       </details>
       <div className="grid-feedback" aria-live="polite" role="status">
