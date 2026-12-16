@@ -1,7 +1,7 @@
 import handbook from "../data/handbook.json" with { type: "json" };
 
 export const HANDBOOK_VERSION = "2026-09-10";
-export const RULESET_VERSION = "spo-2022-r1";
+export const RULESET_VERSION = "spo-2022-r2";
 export const handbookLink = (page = 1) => `/handbook-2026.pdf#page=${page}`;
 export const recommended = {
   "M-INFO-106111": 6,

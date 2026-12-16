@@ -48,6 +48,9 @@ export default function StudyGrid({
       ]
     : roadmapColumns;
   const semesters = Array.from({ length: plan.semesters }, (_, i) => i + 1);
+  const showRemainingSupplementSlots =
+    canSplitCourseReservations(plan, "supplement") &&
+    !plan.placeholders.some((placeholder) => placeholder.category === "Ergänzungsfach");
   const clearDrag = () => {
     setDragged(null);
     setOver(null);
@@ -366,7 +369,7 @@ export default function StudyGrid({
           <Plus size={16} /> Add semester
         </button>
       </div>
-      <details className="panel grid-slot-templates">
+      <details className="panel grid-slot-templates" open={showRemainingSupplementSlots}>
         <summary>Optional course-slot layouts</summary>
         <p>
           Fill each slot with one matching handbook module. The selected module then provides its

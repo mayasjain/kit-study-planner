@@ -22,11 +22,8 @@ export const starterPlan = () => ({
     semester: recommended[moduleId],
   })),
   placeholders: [
-    { semester: 4, category: "Stammmodul", lp: 6 },
-    { semester: 4, category: "Wahlbereich Informatik", lp: 4 },
-    { semester: 5, category: "Wahlbereich Informatik", lp: 9 },
-    { semester: 5, category: "Ergänzungsfach", lp: 12 },
-    { semester: 6, category: "Wahlbereich Informatik", lp: 9 },
+    { semester: 5, category: "Wahlbereich Informatik", lp: 28 },
+    { semester: 6, category: "Ergänzungsfach", lp: 21 },
     { semester: 6, category: "Schlüsselqualifikationen", lp: 4 },
   ].map((p) => ({ ...p, id: crypto.randomUUID() })),
   attempts: [],
@@ -60,6 +57,44 @@ export function setModuleCompletedLp(plan, moduleId, completedLp) {
   };
 }
 export const allModules = (plan) => [...catalogue, ...(plan.customModules || [])];
+export const SUPPLEMENTARY_LP_LIMIT = 21;
+export function ensureSupplementaryReservation(plan, semester, placeholderId) {
+  const target = plan.placeholders.find((placeholder) => placeholder.id === placeholderId);
+  if (target?.category === "Ergänzungsfach" && target.courseSlot) return plan;
+  const modules = allModules(plan);
+  const selectedLp = plan.placements.reduce((total, placement) => {
+    const module = modules.find((entry) => entry.id === placement.moduleId);
+    return total + (module?.category.startsWith("Ergänzungsfach") ? module.lp : 0);
+  }, 0);
+  const otherReservedLp = plan.placeholders
+    .filter(
+      (placeholder) => placeholder.category === "Ergänzungsfach" && placeholder.id !== target?.id,
+    )
+    .reduce((total, placeholder) => total + placeholder.lp, 0);
+  const remainingLp = Math.max(0, SUPPLEMENTARY_LP_LIMIT - selectedLp - otherReservedLp);
+  if (target?.category === "Ergänzungsfach") {
+    return remainingLp
+      ? {
+          ...plan,
+          placeholders: plan.placeholders.map((placeholder) =>
+            placeholder.id === target.id ? { ...placeholder, lp: remainingLp } : placeholder,
+          ),
+        }
+      : {
+          ...plan,
+          placeholders: plan.placeholders.filter((placeholder) => placeholder.id !== target.id),
+        };
+  }
+  if (remainingLp === 0 || plan.placeholders.some((p) => p.category === "Ergänzungsfach"))
+    return plan;
+  return {
+    ...plan,
+    placeholders: [
+      ...plan.placeholders,
+      { id: crypto.randomUUID(), category: "Ergänzungsfach", lp: remainingLp, semester },
+    ],
+  };
+}
 const courseSlotTemplates = {
   supplement: {
     category: "Ergänzungsfach",

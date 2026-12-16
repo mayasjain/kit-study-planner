@@ -10,6 +10,7 @@ import {
   semesterLP,
   allModules,
   canSplitCourseReservations,
+  ensureSupplementaryReservation,
   splitCourseReservations,
   matchesReservationSlot,
   selectionIssue,
@@ -146,8 +147,8 @@ test("the table follows handbook subject order and exposes every teaching part a
   assert.ok(html.includes("Grundlagenstudium"));
   assert.equal((html.match(/class="grid-semester"/g) || []).length, 6);
   assert.equal((html.match(/class="grid-module area-/g) || []).length, 22); // 18 modules plus four additional teaching-part cards
-  assert.equal((html.match(/class="grid-placeholder area-/g) || []).length, 6);
-  assert.equal((html.match(/class="grid-move-label"/g) || []).length, 29);
+  assert.equal((html.match(/class="grid-placeholder area-/g) || []).length, 3);
+  assert.equal((html.match(/class="grid-move-label"/g) || []).length, 26);
   assert.equal((html.match(/class="grid-module area-technical/g) || []).length, 1);
   assert.ok(html.includes("Optional course-slot layouts"));
   assert.ok(html.includes("Ergänzungsfach: 6 / 6 / 9 LP"));
@@ -205,6 +206,12 @@ test("rendered reservation pickers contain only the selected handbook block", ()
     result.exports,
   );
   const plan = starterPlan();
+  plan.placeholders.push({
+    id: "stammmodul-picker",
+    category: "Stammmodul",
+    lp: 6,
+    semester: 4,
+  });
   function picker(category, categoryFilter = "") {
     const slot = plan.placeholders.find((p) => p.category === category);
     return renderToStaticMarkup(
@@ -257,7 +264,7 @@ test("course-slot templates create LP-matched selectable modules without duplica
     25,
   );
   assert.ok(
-    plan.placeholders.some((slot) => slot.category === "Wahlbereich Informatik" && slot.lp === 9),
+    plan.placeholders.some((slot) => slot.category === "Wahlbereich Informatik" && slot.lp === 28),
   );
 
   const sixLpSlot = slotsFor(elective, "Wahlbereich Informatik")[0];
@@ -321,6 +328,28 @@ test("the BWL 6/6/9 layout accounts for selected courses and accepts Financial D
     degreeChecks(plan).find((check) => check.label === "Supplementary subject").ok,
     true,
   );
+});
+
+test("a generic Ergänzungsfach reservation preserves room up to 21 LP", () => {
+  const plan = starterPlan();
+  plan.placements.push(
+    { id: "bwl-financial-data-science", moduleId: "M-WIWI-105610", semester: 5 },
+    { id: "bwl-management-marketing", moduleId: "M-WIWI-105768", semester: 5 },
+  );
+  const placeholder = plan.placeholders.find((slot) => slot.category === "Ergänzungsfach");
+  placeholder.lp = 3;
+
+  const updated = ensureSupplementaryReservation(plan, 5, placeholder.id);
+  assert.equal(updated.placeholders.find((slot) => slot.id === placeholder.id).lp, 6);
+  assert.equal(placeholder.lp, 3);
+
+  const withoutPlaceholder = {
+    ...plan,
+    placeholders: plan.placeholders.filter((slot) => slot.category !== "Ergänzungsfach"),
+  };
+  const restored = ensureSupplementaryReservation(withoutPlaceholder, 5);
+  assert.equal(restored.placeholders.find((slot) => slot.category === "Ergänzungsfach").lp, 6);
+  assert.ok(render(withoutPlaceholder).includes('class="panel grid-slot-templates" open="">'));
 });
 
 test("completion colors every teaching part, supports undo and preserves exam history", async () => {

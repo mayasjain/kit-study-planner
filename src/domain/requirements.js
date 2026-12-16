@@ -1,5 +1,5 @@
 import { catalogue, requiredIds } from "./catalogue.js";
-import { moduleEarnedLp, modulePassed } from "./plan.js";
+import { moduleEarnedLp, modulePassed, SUPPLEMENTARY_LP_LIMIT } from "./plan.js";
 
 const mathRoutes = [
   ["M-MATH-101305", "M-MATH-101306"],
@@ -50,7 +50,8 @@ export function selectionIssue(plan, id) {
   if (supplemental(m)) {
     if (subject.some((other) => other.category !== m.category))
       return "Choose modules from one Ergänzungsfach.";
-    if (sum(subject) + m.lp > 21) return "The supplementary subject is limited to 21 LP.";
+    if (sum(subject) + m.lp > SUPPLEMENTARY_LP_LIMIT)
+      return `The supplementary subject is limited to ${SUPPLEMENTARY_LP_LIMIT} LP.`;
     if (!supplementBlockFits([...subject, m]))
       return "This choice exceeds the LP range for its handbook block.";
     if (inBlock(m, "Auswahl (") && subject.some((other) => inBlock(other, "Auswahl (")))
@@ -215,11 +216,11 @@ export function degreeChecks(plan) {
   add(
     "Supplementary subject",
     new Set(subjects.map((m) => m.category)).size === 1 &&
-      subjectLp <= 21 &&
+      subjectLp <= SUPPLEMENTARY_LP_LIMIT &&
       slp >= min &&
       valid &&
       supplementBlockFits(subjects),
-    `${subjectLp} / 21 LP selected. ${detail}`,
+    `${subjectLp} / ${SUPPLEMENTARY_LP_LIMIT} LP selected. ${detail}`,
     page,
   );
   add(

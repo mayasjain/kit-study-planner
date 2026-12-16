@@ -73,6 +73,79 @@ const previousStarts = {
   "M-MATH-107738": 2,
   "M-MATH-107701": 1,
 };
+function updateDefaultReservations(plan) {
+  const placeholders = plan.placeholders;
+  if (placeholders.some((placeholder) => placeholder.courseSlot)) return placeholders;
+
+  const selectedIds = new Set(plan.placements.map((placement) => placement.moduleId));
+  const selectedLp = (matches) =>
+    catalogue
+      .filter((module) => selectedIds.has(module.id) && matches(module))
+      .reduce((total, module) => total + module.lp, 0);
+  const selectedCoreLp = selectedLp(
+    (module) => module.category === "Wahlbereich Informatik" && module.core,
+  );
+  const selectedElectiveLp = selectedLp(
+    (module) => module.category === "Wahlbereich Informatik" && module.elective && !module.core,
+  );
+  const selectedSupplementLp = selectedLp((module) => module.category.startsWith("Ergänzungsfach"));
+  const reservedLp = (category) =>
+    placeholders
+      .filter((placeholder) => placeholder.category === category)
+      .reduce((total, placeholder) => total + placeholder.lp, 0);
+  if (
+    reservedLp("Stammmodul") +
+      reservedLp("Wahlbereich Informatik") +
+      selectedCoreLp +
+      selectedElectiveLp !==
+      28 ||
+    reservedLp("Ergänzungsfach") + selectedSupplementLp !== 12
+  )
+    return placeholders;
+
+  const electiveSlots = placeholders.filter(
+    (placeholder) =>
+      placeholder.category === "Stammmodul" || placeholder.category === "Wahlbereich Informatik",
+  );
+  const electiveSemesters = electiveSlots
+    .map((placeholder) => placeholder.semester)
+    .sort((a, b) => a - b);
+  const electiveSemester = electiveSemesters.length
+    ? electiveSemesters[Math.floor(electiveSemesters.length / 2)]
+    : 5;
+  const supplementSlots = placeholders.filter(
+    (placeholder) => placeholder.category === "Ergänzungsfach",
+  );
+  const supplementSemester =
+    supplementSlots.length && supplementSlots.some((slot) => slot.semester !== electiveSemester)
+      ? Math.max(...supplementSlots.map((slot) => slot.semester))
+      : 6;
+  const reservation = (category, remainingLp, semester) => {
+    if (!remainingLp) return [];
+    const old = placeholders.filter((placeholder) => placeholder.category === category);
+    return [
+      {
+        id: old[0]?.id || crypto.randomUUID(),
+        category,
+        lp: remainingLp,
+        semester,
+      },
+    ];
+  };
+  return [
+    ...placeholders.filter(
+      (placeholder) =>
+        !["Stammmodul", "Wahlbereich Informatik", "Ergänzungsfach"].includes(placeholder.category),
+    ),
+    ...reservation(
+      "Wahlbereich Informatik",
+      28 - selectedCoreLp - selectedElectiveLp,
+      electiveSemester,
+    ),
+    ...reservation("Ergänzungsfach", 21 - selectedSupplementLp, supplementSemester),
+  ];
+}
+
 export function migratePlan(input) {
   const p = structuredClone(input);
   if (
@@ -132,6 +205,7 @@ export function migratePlan(input) {
     ];
     p.placements = p.placements.filter((row) => !legacy.has(row.moduleId));
   }
+  p.placeholders = updateDefaultReservations(p);
   return {
     ...p,
     spo: "2022",

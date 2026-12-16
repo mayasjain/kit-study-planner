@@ -45,16 +45,28 @@ test("complete handbook catalogue has official codes, source pages and assessmen
   );
 });
 
-test("starter plan covers 180 LP, preserves required modules and has a consistent mathematics route", () => {
+test("starter plan reserves both elective maxima and preserves its required modules", () => {
   const p = starterPlan();
-  assert.equal(total(p), 180);
+  assert.equal(total(p), 189);
   assert.equal(
     p.placements.reduce((n, r) => n + module(r.moduleId).lp, 0),
     136,
   );
   assert.equal(
     p.placeholders.reduce((n, r) => n + r.lp, 0),
-    44,
+    53,
+  );
+  assert.deepEqual(
+    p.placeholders
+      .filter((placeholder) => placeholder.category === "Wahlbereich Informatik")
+      .map((placeholder) => placeholder.lp),
+    [28],
+  );
+  assert.deepEqual(
+    p.placeholders
+      .filter((placeholder) => placeholder.category === "Ergänzungsfach")
+      .map((placeholder) => placeholder.lp),
+    [21],
   );
   assert.equal(new Set(p.placements.map((p) => p.moduleId)).size, p.placements.length);
   assert.ok(requiredIds.every((id) => p.placements.some((p) => p.moduleId === id)));
@@ -67,7 +79,7 @@ test("starter plan covers 180 LP, preserves required modules and has a consisten
 test("multi-semester workloads are distributed without double-counting", () => {
   const p = starterPlan();
   const loads = Array.from({ length: 6 }, (_, i) => semesterLP(p, i + 1));
-  assert.deepEqual(loads, [29, 29, 31.5, 30.5, 32, 28]);
+  assert.deepEqual(loads, [29, 29, 31.5, 20.5, 39, 40]);
   assert.equal(
     loads.reduce((a, b) => a + b, 0),
     total(p),
@@ -134,6 +146,34 @@ test("migration never silently merges a legacy record into an already selected o
   assert.ok(!p.placements.some((row) => row.moduleId === "prog"));
   assert.equal(p.attempts[0].moduleId, "prog");
   assert.ok(p.customModules.some((m) => m.id === "prog" && m.source === "legacy"));
+});
+
+test("migration consolidates default elective reservations and raises supplementary LP room", () => {
+  const old = starterPlan();
+  old.rulesetVersion = "spo-2022-r1";
+  old.placements.push({ id: "selected-supplement", moduleId: "M-WIWI-105768", semester: 5 });
+  old.placeholders = [
+    { id: "core", semester: 4, category: "Stammmodul", lp: 6 },
+    { id: "elective-1", semester: 4, category: "Wahlbereich Informatik", lp: 4 },
+    { id: "elective-2", semester: 5, category: "Wahlbereich Informatik", lp: 9 },
+    { id: "supplement", semester: 5, category: "Ergänzungsfach", lp: 6 },
+    { id: "elective-3", semester: 6, category: "Wahlbereich Informatik", lp: 9 },
+    { id: "skills", semester: 6, category: "Schlüsselqualifikationen", lp: 4 },
+  ];
+
+  const migrated = migratePlan(old);
+  const areaReservations = (category) =>
+    migrated.placeholders.filter((placeholder) => placeholder.category === category);
+  assert.deepEqual(
+    areaReservations("Wahlbereich Informatik").map((placeholder) => placeholder.lp),
+    [28],
+  );
+  assert.deepEqual(
+    areaReservations("Ergänzungsfach").map((placeholder) => placeholder.lp),
+    [15],
+  );
+  assert.equal(areaReservations("Stammmodul").length, 0);
+  assert.equal(old.placeholders.length, 6);
 });
 
 test("an individual assessment pass does not award a whole multi-component module", () => {
