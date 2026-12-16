@@ -198,6 +198,47 @@ test("supplementary credits also require the subject's compulsory selections", (
   p.placements.push({ moduleId: "M-WIWI-105768" }, { moduleId: "M-WIWI-105769" });
   assert.equal(check(), true);
 });
+
+test("Ergänzungsfach and Wahlbereich can each reach their independent LP maximum", () => {
+  const p = starterPlan();
+  const add = (id) => {
+    assert.equal(selectionIssue(p, id), "");
+    p.placements.push({ moduleId: id, semester: 4 });
+  };
+
+  for (const id of ["M-WIWI-105769", "M-WIWI-105768", "M-WIWI-105610"]) add(id);
+  assert.match(selectionIssue(p, "M-WIWI-105770"), /21 LP/);
+
+  add("M-INFO-107201");
+  const sixLpChoices = allModules(p).filter(
+    (m) =>
+      m.category === "Wahlbereich Informatik" &&
+      m.elective &&
+      !m.seminar &&
+      m.lp === 6 &&
+      !p.placements.some((placement) => placement.moduleId === m.id),
+  );
+  assert.ok(sixLpChoices.length >= 3);
+  for (const m of sixLpChoices.slice(0, 3)) add(m.id);
+  const fourLpChoice = allModules(p).find(
+    (m) => m.category === "Wahlbereich Informatik" && m.elective && !m.seminar && m.lp === 4,
+  );
+  add(fourLpChoice.id);
+
+  const checks = degreeChecks(p);
+  assert.ok(checks.find((c) => c.label === "Supplementary subject").ok);
+  assert.ok(checks.find((c) => c.label === "Informatics electives").ok);
+  assert.ok(checks.find((c) => c.label === "Mathematics + electives + supplementary subject").ok);
+  const extraSixLpChoice = allModules(p).find(
+    (m) =>
+      m.category === "Wahlbereich Informatik" &&
+      m.elective &&
+      m.lp === 6 &&
+      !p.placements.some((placement) => placement.moduleId === m.id),
+  );
+  assert.ok(extraSixLpChoice);
+  assert.match(selectionIssue(p, extraSixLpChoice.id), /31 LP/);
+});
 test("superseded official placements retain exam history in the archive", () => {
   const p = starterPlan();
   p.spo = "2026";

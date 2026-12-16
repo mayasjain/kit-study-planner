@@ -12,7 +12,7 @@ const selectedModules = (plan) => {
 };
 const supplemental = (m) => m.category.startsWith("Ergänzungsfach");
 const inBlock = (m, prefix) => m.groups.some((g) => g.startsWith(prefix));
-const electiveMax = (math) => Math.min(31, 69 - math);
+const electiveMax = 31;
 
 export function matchesReservation(m, category) {
   if (m.source !== "handbook") return false;
@@ -47,11 +47,10 @@ export function selectionIssue(plan, id) {
     return "Choose one module from each mathematics alternative.";
   const subject = selected.filter(supplemental);
   const electives = selected.filter((other) => other.category === "Wahlbereich Informatik");
-  const math = sum(selected.filter((other) => other.category === "Mathematik"));
   if (supplemental(m)) {
     if (subject.some((other) => other.category !== m.category))
       return "Choose modules from one Ergänzungsfach.";
-    if (sum(subject) >= 21) return "The supplementary subject has reached 21 LP.";
+    if (sum(subject) + m.lp > 21) return "The supplementary subject is limited to 21 LP.";
     if (!supplementBlockFits([...subject, m]))
       return "This choice exceeds the LP range for its handbook block.";
     if (inBlock(m, "Auswahl (") && subject.some((other) => inBlock(other, "Auswahl (")))
@@ -64,8 +63,8 @@ export function selectionIssue(plan, id) {
       return "The electrical engineering Wahlbereich allows up to 9 LP.";
   }
   if (m.category === "Wahlbereich Informatik") {
-    if (sum(electives) >= electiveMax(math))
-      return "The informatics elective credit limit has been reached.";
+    if (sum(electives) + m.lp > electiveMax)
+      return `The informatics elective area is limited to ${electiveMax} LP.`;
     if (
       m.seminar &&
       sum(electives.filter((other) => other.seminar)) +
@@ -77,12 +76,6 @@ export function selectionIssue(plan, id) {
     )
       return "Seminars and practicals allow 9 LP including the compulsory Proseminar.";
   }
-  if (
-    (m.elective || supplemental(m)) &&
-    (sum(electives) + Math.min(21, sum(subject)) >= 43 ||
-      math + sum(electives) + Math.min(21, sum(subject)) >= 81)
-  )
-    return "The combined handbook credit limit has been reached.";
   return "";
 }
 
@@ -205,8 +198,8 @@ export function degreeChecks(plan) {
   );
   add(
     "Informatics electives",
-    has("M-INFO-101181") && core && other >= 6 && other <= 22 && elp <= electiveMax(math),
-    `${elp} LP selected. Include the Proseminar, one Stammmodul and 6–22 further LP. The current mathematics route allows up to ${electiveMax(math)} LP.`,
+    has("M-INFO-101181") && core && other >= 6 && other <= 22 && elp <= electiveMax,
+    `${elp} LP selected. Include the Proseminar, one Stammmodul and 6–22 further LP (up to ${electiveMax} LP total).`,
     18,
   );
   add(
@@ -216,21 +209,23 @@ export function degreeChecks(plan) {
     13,
   );
   const subjects = selected.filter(supplemental);
+  const subjectLp = sum(subjects);
   const [valid, detail, min, page] = subjectRule(subjects);
-  const slp = Math.min(21, sum(subjects));
+  const slp = Math.min(21, subjectLp);
   add(
     "Supplementary subject",
     new Set(subjects.map((m) => m.category)).size === 1 &&
+      subjectLp <= 21 &&
       slp >= min &&
       valid &&
       supplementBlockFits(subjects),
-    `${slp} credited LP. ${detail}`,
+    `${subjectLp} / 21 LP selected. ${detail}`,
     page,
   );
   add(
     "Mathematics + electives + supplementary subject",
-    math + elp + slp >= 81 && elp + slp <= 43,
-    `${math + elp + slp} / 81 LP. Electives and supplementary subject combined: ${elp + slp} / 43 LP maximum.`,
+    math + elp + subjectLp >= 81,
+    `${math + elp + subjectLp} / 81 LP minimum from mathematics, electives and supplementary subject.`,
     12,
   );
   add(
