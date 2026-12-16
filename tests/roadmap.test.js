@@ -4,7 +4,15 @@ import { createRequire } from "node:module";
 import { buildSync } from "esbuild";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { starterPlan, semesterPlacements, semesterLP, allModules } from "../src/domain/index.js";
+import {
+  starterPlan,
+  semesterPlacements,
+  semesterLP,
+  allModules,
+  canSplitCourseReservations,
+  splitCourseReservations,
+  matchesReservationSlot,
+} from "../src/domain/index.js";
 import {
   roadmapColumns,
   roadmapArea,
@@ -135,9 +143,20 @@ test("the table follows handbook subject order and exposes every teaching part a
   assert.ok(html.includes('<table class="study-grid">'));
   assert.ok(html.includes("Grundlagenstudium"));
   assert.equal((html.match(/class="grid-semester"/g) || []).length, 6);
-  assert.equal((html.match(/class="grid-module area-/g) || []).length, 22); // 18 modules, four split across two semesters
+  assert.equal((html.match(/class="grid-module area-/g) || []).length, 22); // 18 modules plus four additional teaching-part cards
   assert.equal((html.match(/class="grid-placeholder area-/g) || []).length, 6);
-  assert.equal((html.match(/class="grid-move-label"/g) || []).length, 28);
+  assert.equal((html.match(/class="grid-move-label"/g) || []).length, 29);
+  assert.equal((html.match(/class="grid-module area-technical/g) || []).length, 1);
+  assert.ok(html.includes("Optional course-slot layouts"));
+  assert.ok(html.includes("Ergänzungsfach: 6 / 6 / 9 LP"));
+  assert.ok(html.includes("Wahlbereich: 3 / 6 / 6 / 4 / 6 LP"));
+  for (const part of [
+    "Datenbanksysteme",
+    "Einführung in Rechnernetze",
+    "Digitaltechnik und Entwurfsverfahren",
+    "Rechnerorganisation",
+  ])
+    assert.ok(html.includes(part));
   assert.ok(html.includes('aria-label="Move Höhere Mathematik 2 to semester"'));
   assert.match(html, /<td[^>]*colSpan="4"[^>]*class="grid-cell grid-thesis-cell/);
   assert.ok(html.includes('aria-live="polite"'));
@@ -210,6 +229,62 @@ test("rendered reservation pickers contain only the selected handbook block", ()
   assert.equal(modulesIn(picker("Stammmodul")).length, 11);
 });
 
+test("course-slot templates create LP-matched selectable modules without duplicating Proseminar", () => {
+  const plan = starterPlan(),
+    supplement = splitCourseReservations(plan, "supplement"),
+    elective = splitCourseReservations(plan, "elective");
+  const slotsFor = (p, category) =>
+    p.placeholders.filter((slot) => slot.courseSlot && slot.category === category);
+
+  assert.deepEqual(
+    slotsFor(supplement, "Ergänzungsfach").map((slot) => slot.lp),
+    [6, 6, 9],
+  );
+  assert.deepEqual(
+    slotsFor(elective, "Wahlbereich Informatik").map((slot) => slot.lp),
+    [6, 6, 4, 6],
+  );
+  assert.ok(
+    plan.placeholders.some((slot) => slot.category === "Wahlbereich Informatik" && slot.lp === 9),
+  );
+
+  const sixLpSlot = slotsFor(elective, "Wahlbereich Informatik")[0];
+  const sixLpModule = allModules(plan).find(
+    (module) => module.category === "Wahlbereich Informatik" && module.lp === 6,
+  );
+  assert.equal(matchesReservationSlot(sixLpModule, sixLpSlot), true);
+  assert.equal(matchesReservationSlot({ ...sixLpModule, lp: 9 }, sixLpSlot), false);
+  assert.equal(canSplitCourseReservations(plan, "supplement"), true);
+  assert.equal(
+    canSplitCourseReservations(
+      { ...plan, placements: [...plan.placements, { moduleId: "M-PHYS-101339" }] },
+      "supplement",
+    ),
+    false,
+  );
+
+  const withoutProseminar = {
+    ...plan,
+    placements: plan.placements.filter((placement) => placement.moduleId !== "M-INFO-101181"),
+  };
+  const allElectiveSlots = slotsFor(
+    splitCourseReservations(withoutProseminar, "elective"),
+    "Wahlbereich Informatik",
+  );
+  assert.deepEqual(
+    allElectiveSlots.map((slot) => slot.lp),
+    [3, 6, 6, 4, 6],
+  );
+  assert.ok(
+    allElectiveSlots.some((slot) =>
+      matchesReservationSlot(
+        allModules(withoutProseminar).find((module) => module.id === "M-INFO-101181"),
+        slot,
+      ),
+    ),
+  );
+});
+
 test("completion colors every teaching part, supports undo and preserves exam history", async () => {
   const { setRoadmapCompletion, modulePassed } = await import("../src/domain/plan.js");
   const p = starterPlan(),
@@ -227,6 +302,88 @@ test("completion colors every teaching part, supports undo and preserves exam hi
   assert.deepEqual(setRoadmapCompletion(completed, id, false).attempts, p.attempts);
   completed.attempts.push({ id: "manual", moduleId: id, status: "passed", grade: "1.3" });
   assert.ok(modulePassed(setRoadmapCompletion(completed, id, false), id));
+});
+
+test("Praktische Mathematik parts can be completed and credited independently", async () => {
+  const { completionPartPassed, moduleEarnedLp, modulePassed, setRoadmapPartCompletion } =
+    await import("../src/domain/plan.js");
+  const p = starterPlan(),
+    id = "M-MATH-101308",
+    module = allModules(p).find((m) => m.id === id),
+    [probability, numerical] = module.workload;
+
+  const probabilityDone = setRoadmapPartCompletion(p, id, probability, true);
+  assert.equal(completionPartPassed(probabilityDone, id, probability), true);
+  assert.equal(completionPartPassed(probabilityDone, id, numerical), false);
+  assert.equal(modulePassed(probabilityDone, id), false);
+  assert.equal(moduleEarnedLp(probabilityDone, module), 4.5);
+
+  const bothDone = setRoadmapPartCompletion(probabilityDone, id, numerical, true);
+  assert.equal(modulePassed(bothDone, id), true);
+  assert.equal(moduleEarnedLp(bothDone, module), 9);
+  assert.equal(modulePassed(setRoadmapPartCompletion(bothDone, id, probability, false), id), false);
+});
+
+test("mathematics split cards each show only their own completion control", () => {
+  const cards = [
+    ...render(starterPlan()).matchAll(
+      /<article class="grid-module area-math[^>]*>[\s\S]*?<\/article>/g,
+    ),
+  ]
+    .map(([markup]) => markup)
+    .filter((markup) =>
+      /Completed: (Wahrscheinlichkeitstheorie und Statistik|Numerische Mathematik)/.test(markup),
+    );
+  assert.equal(cards.length, 2);
+  assert.ok(cards[0].includes('aria-label="Completed: Wahrscheinlichkeitstheorie und Statistik"'));
+  assert.ok(!cards[0].includes('aria-label="Completed: Numerische Mathematik"'));
+  assert.ok(cards[1].includes('aria-label="Completed: Numerische Mathematik"'));
+  assert.ok(!cards[1].includes('aria-label="Completed: Wahrscheinlichkeitstheorie und Statistik"'));
+  assert.ok(
+    cards[0].includes('aria-label="Move Wahrscheinlichkeitstheorie und Statistik to semester"'),
+  );
+  assert.ok(cards[1].includes('aria-label="Move Numerische Mathematik to semester"'));
+});
+
+test("communication and technical-informatics courses complete independently", async () => {
+  const { completionPartPassed, moduleEarnedLp, modulePassed, setRoadmapPartCompletion } =
+    await import("../src/domain/plan.js");
+  const p = starterPlan();
+  for (const [id, expectedLp] of [
+    ["M-INFO-101178", 4],
+    ["M-INFO-101180", 6],
+  ]) {
+    const module = allModules(p).find((m) => m.id === id);
+    const [first, second] = module.workload;
+    const firstDone = setRoadmapPartCompletion(p, id, first, true);
+    assert.equal(completionPartPassed(firstDone, id, first), true);
+    assert.equal(completionPartPassed(firstDone, id, second), false);
+    assert.equal(modulePassed(firstDone, id), false);
+    assert.equal(moduleEarnedLp(firstDone, module), expectedLp);
+
+    const bothDone = setRoadmapPartCompletion(firstDone, id, second, true);
+    assert.equal(modulePassed(bothDone, id), true);
+    assert.equal(moduleEarnedLp(bothDone, module), module.lp);
+  }
+});
+
+test("Praktische Mathematik teaching parts can be moved to separate semesters", () => {
+  const plan = starterPlan(),
+    row = find(plan, "M-MATH-101308");
+  assert.equal(allModules(plan).find((m) => m.id === row.moduleId).independentTeachingParts, true);
+
+  const moved = moveRoadmapItem(plan, {
+    kind: "module",
+    id: row.id,
+    partIndex: 0,
+    semester: 2,
+  });
+  const semesters = [1, 2, 3, 4, 5, 6]
+    .flatMap((n) => semesterPlacements(moved, n))
+    .filter((part) => part.moduleId === row.moduleId)
+    .sort((a, b) => a.partIndex - b.partIndex)
+    .map((part) => part.displaySemester);
+  assert.deepEqual(semesters, [2, 4]);
 });
 
 test("DT and RO can share either teaching semester and still have one module and exam", () => {

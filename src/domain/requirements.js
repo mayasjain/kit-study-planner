@@ -1,5 +1,5 @@
 import { catalogue, requiredIds } from "./catalogue.js";
-import { modulePassed } from "./plan.js";
+import { moduleEarnedLp, modulePassed } from "./plan.js";
 
 const mathRoutes = [
   ["M-MATH-101305", "M-MATH-101306"],
@@ -22,6 +22,16 @@ export function matchesReservation(m, category) {
   if (category === "Ergänzungsfach") return supplemental(m);
   if (category === "Schlüsselqualifikationen") return m.id === "M-INFO-101723";
   return m.category === category;
+}
+
+export function matchesReservationSlot(m, slot) {
+  if (!m || !slot) return false;
+  const canChooseProseminar =
+    slot.courseSlot && slot.category === "Wahlbereich Informatik" && m.id === "M-INFO-101181";
+  return (
+    (canChooseProseminar || matchesReservation(m, slot.category)) &&
+    (!slot.courseSlot || m.lp === slot.lp)
+  );
 }
 
 export function selectionIssue(plan, id) {
@@ -267,7 +277,9 @@ export function degreeChecks(plan) {
   const outstanding =
     foundation.filter((m) => !passed(m.id)).length +
     mathRoutes.filter((route) => !route.some(passed)).length;
-  const earned = sum(catalogue.filter((m) => m.id !== "M-INFO-106111" && passed(m.id)));
+  const earned = catalogue
+    .filter((m) => m.id !== "M-INFO-106111")
+    .reduce((total, m) => total + moduleEarnedLp(plan, m), 0);
   add(
     "Bachelor thesis admission",
     earned >= 120 && outstanding <= 1,

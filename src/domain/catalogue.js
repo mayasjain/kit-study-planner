@@ -27,16 +27,20 @@ export const recommended = {
 };
 const workloads = {
   "M-INFO-101180": [
-    ["Digitaltechnik und Entwurfsverfahren", 6],
-    ["Rechnerorganisation", 6],
+    ["Digitaltechnik und Entwurfsverfahren", 6, "T-INFO-101970", 0, "digitaltechnik"],
+    ["Rechnerorganisation", 6, "T-INFO-101970", 1, "rechnerorganisation"],
+  ],
+  "M-INFO-101178": [
+    ["Datenbanksysteme", 4, "T-INFO-101497", 0],
+    ["Einführung in Rechnernetze", 4, "T-INFO-102015", 0],
   ],
   "M-MATH-101305": [
     ["Höhere Mathematik 1", 9],
     ["Höhere Mathematik 2", 6],
   ],
   "M-MATH-101308": [
-    ["Wahrscheinlichkeitstheorie und Statistik", 4.5],
-    ["Numerische Mathematik", 4.5],
+    ["Wahrscheinlichkeitstheorie und Statistik", 4.5, "T-MATH-102244"],
+    ["Numerische Mathematik", 4.5, "T-MATH-102242"],
   ],
   "M-MATH-101306": [
     ["Analysis 1", 9],
@@ -54,8 +58,18 @@ const workloads = {
 export const catalogue = handbook.map((m) => ({
   ...m,
   suggested: recommended[m.id],
-  independentTeachingParts: m.id === "M-INFO-101180",
-  workload: workloads[m.id]?.map(([label, lp], offset) => ({ label, lp, offset })),
+  independentTeachingParts: ["M-INFO-101178", "M-INFO-101180", "M-MATH-101308"].includes(m.id),
+  independentCompletionParts: ["M-INFO-101178", "M-INFO-101180", "M-MATH-101308"].includes(m.id),
+  combineTeachingParts: m.id === "M-INFO-101180",
+  workload: workloads[m.id]?.map(
+    ([label, lp, componentId, workloadOffset, completionId], index) => ({
+      label,
+      lp,
+      componentId,
+      offset: workloadOffset ?? index,
+      completionId,
+    }),
+  ),
   required:
     (!m.category.startsWith("Ergänzungsfach") && m.groups.includes("Pflichtbestandteile")) ||
     m.id === "M-INFO-101225",

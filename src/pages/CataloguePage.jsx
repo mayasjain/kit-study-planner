@@ -1,5 +1,5 @@
 import React from "react";
-import { catalogue, matchesReservation, selectionIssue } from "../domain/index.js";
+import { catalogue, matchesReservationSlot, selectionIssue } from "../domain/index.js";
 import { Search } from "lucide-react";
 import ModuleReference from "../components/ModuleReference.jsx";
 
@@ -22,7 +22,7 @@ export default function CataloguePage({
   const candidates = modules.filter(
     (m) =>
       m.source !== "legacy" &&
-      (!slot || (matchesReservation(m, slot.category) && !selectionIssue(plan, m.id))),
+      (!slot || (matchesReservationSlot(m, slot) && !selectionIssue(plan, m.id))),
   );
   const areas = [...new Set(candidates.map((m) => m.category))].sort();
   const chooseSubject = slot?.category === "Ergänzungsfach" && areas.length > 1;

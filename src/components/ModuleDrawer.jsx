@@ -74,9 +74,14 @@ export default function ModuleDrawer({
                       <strong>
                         Attempt {i + 1} · {a.status}
                       </strong>
-                      {a.componentId && (
+                      {(a.componentId || a.partId) && (
                         <small>
-                          {m.components?.find((c) => c.id === a.componentId)?.name || a.componentId}
+                          {m.workload?.find(
+                            (part) => (part.completionId || part.componentId) === a.partId,
+                          )?.label ||
+                            m.components?.find((c) => c.id === a.componentId)?.name ||
+                            a.componentId ||
+                            a.partId}
                         </small>
                       )}
                       <small>

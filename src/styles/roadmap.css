@@ -28,6 +28,29 @@
   font-size: 11px;
   margin-top: 4px;
 }
+.grid-slot-templates {
+  margin: 0 0 10px;
+  padding: 11px 14px;
+}
+.grid-slot-templates summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+}
+.grid-slot-templates p {
+  font-size: 12px;
+  margin: 9px 0;
+}
+.grid-slot-template-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.grid-slot-templates small {
+  color: #64748b;
+  font-size: 11px;
+}
 .grid-feedback {
   display: flex;
   align-items: center;
@@ -370,6 +393,11 @@
   font-size: 8px;
   color: #617080;
   font-weight: 400;
+}
+.grid-combined-moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
 }
 .grid-move-label {
   flex-wrap: wrap;

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { allModules, modulePassed, degreeChecks } from "../domain/index.js";
+import { allModules, moduleEarnedLp, degreeChecks } from "../domain/index.js";
 import { planAdvisories } from "../domain/advisories.js";
 import { loadPlan, savePlan } from "../lib/storage.js";
 
@@ -14,8 +14,8 @@ export default function useStudyPlan() {
   const placed = plan?.placements || [];
   const earned = plan
     ? modules
-        .filter((m) => placed.some((p) => p.moduleId === m.id) && modulePassed(plan, m.id))
-        .reduce((s, m) => s + m.lp, 0)
+        .filter((m) => placed.some((p) => p.moduleId === m.id))
+        .reduce((s, m) => s + moduleEarnedLp(plan, m), 0)
     : 0;
   const assigned = plan ? placed.reduce((s, p) => s + (find(p.moduleId)?.lp || 0), 0) : 0;
   const reserved = plan?.placeholders.reduce((s, p) => s + p.lp, 0) || 0;

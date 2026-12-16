@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import {
   catalogue,
   migratePlan,
-  matchesReservation,
+  matchesReservationSlot,
   selectionIssue,
   requiredIds,
 } from "./domain/index.js";
@@ -68,9 +68,11 @@ export default function App() {
     const m = find(id),
       h = plan.placeholders.find((p) => p.id === addPlaceholder);
     if (h) {
-      if (!matchesReservation(m, h.category)) {
+      if (!matchesReservationSlot(m, h)) {
         setNotice(
-          "Choose a module matching this placeholder, or clear the placeholder selection to add it separately.",
+          h.courseSlot
+            ? `Choose a ${h.lp}-LP module matching this course slot.`
+            : "Choose a module matching this placeholder, or clear the placeholder selection to add it separately.",
         );
         return;
       }

@@ -8,6 +8,8 @@ import {
   placementWorkload,
   semesterName,
   modulePassed,
+  canSplitCourseReservations,
+  splitCourseReservations,
 } from "../domain/index.js";
 import {
   roadmapColumns,
@@ -48,6 +50,18 @@ export default function StudyGrid({
   const clearDrag = () => {
     setDragged(null);
     setOver(null);
+  };
+  const splitSlots = (type) => {
+    try {
+      onChange(splitCourseReservations(plan, type));
+      setMessage(
+        type === "supplement"
+          ? "Ergänzungsfach course slots created: 6, 6 and 9 LP."
+          : "Wahlbereich course slots created. The selected 3-LP Proseminar is already counted.",
+      );
+    } catch (error) {
+      setMessage(error.message);
+    }
   };
   const moveSemester = (row, item) =>
     item.partIndex === undefined
@@ -143,15 +157,17 @@ export default function StudyGrid({
     const m = find(row.moduleId);
     if (!m) return null;
     const area = roadmapArea(m),
-      offset = row.displaySemester - row.semester;
+      offset = row.displaySemester - row.semester,
+      combined = m.combineTeachingParts,
+      workload = placementWorkload(row, m);
     const item = {
       kind: "module",
       id: row.id,
       area,
       offset,
-      name: row.partLabel || m.name,
-      partIndex: m.independentTeachingParts ? row.partIndex : undefined,
-      multi: !!m.workload && !m.independentTeachingParts,
+      name: combined ? m.name : row.partLabel || m.name,
+      partIndex: m.independentTeachingParts && !combined ? row.partIndex : undefined,
+      multi: !!m.workload && (!m.independentTeachingParts || combined),
     };
     const passed = modulePassed(plan, m.id);
     return (
@@ -177,31 +193,68 @@ export default function StudyGrid({
           </span>
         </div>
         <button className="grid-module-title" onClick={() => onOpenModule(row)} draggable={false}>
-          {row.partLabel || m.name}
+          {combined ? m.name : row.partLabel || m.name}
           <ArrowUpRight size={13} />
         </button>
-        {row.partLabel && <span className="grid-module-parent">{m.name}</span>}
+        {!combined && row.partLabel && <span className="grid-module-parent">{m.name}</span>}
         <div className="grid-card-bottom">
           <strong>
-            {row.plannedLp} LP{m.workload && <small> / {m.lp} total</small>}
+            {combined ? m.lp : row.plannedLp} LP
+            {!combined && m.workload && <small> / {m.lp} total</small>}
           </strong>
-          <label className="grid-move-label">
-            <span>Move</span>
-            <select
-              draggable={false}
-              aria-label={`Move ${item.name} to semester`}
-              value={row.displaySemester}
-              onChange={(e) => move(item, Number(e.target.value))}
-            >
-              {semesters.map((n) => (
-                <option key={n} value={n} disabled={!m.independentTeachingParts && n - offset < 1}>
-                  {n}
-                </option>
+          {combined ? (
+            <div className="grid-combined-moves">
+              {workload.map((part, partIndex) => (
+                <label className="grid-move-label" key={partIndex}>
+                  <span>Move {part.label.split(" ")[0]}</span>
+                  <select
+                    draggable={false}
+                    aria-label={`Move ${part.label} to semester`}
+                    value={part.semester}
+                    onChange={(e) =>
+                      move(
+                        { ...item, name: part.label, partIndex, multi: false },
+                        Number(e.target.value),
+                      )
+                    }
+                  >
+                    {semesters.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               ))}
-            </select>
-          </label>
+            </div>
+          ) : (
+            <label className="grid-move-label">
+              <span>Move</span>
+              <select
+                draggable={false}
+                aria-label={`Move ${item.name} to semester`}
+                value={row.displaySemester}
+                onChange={(e) => move(item, Number(e.target.value))}
+              >
+                {semesters.map((n) => (
+                  <option
+                    key={n}
+                    value={n}
+                    disabled={!m.independentTeachingParts && n - offset < 1}
+                  >
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
-        <ModuleCompletion plan={plan} module={m} onChange={onChange} />
+        <ModuleCompletion
+          plan={plan}
+          module={m}
+          onChange={onChange}
+          partIndex={m.independentCompletionParts && !combined ? row.partIndex : undefined}
+        />
       </article>
     );
   };
@@ -228,7 +281,10 @@ export default function StudyGrid({
             <Trash2 size={12} />
           </button>
         </div>
-        <strong>{row.category}</strong>
+        <strong>
+          {row.category}
+          {row.courseSlot && " · Course slot"}
+        </strong>
         <div className="grid-card-bottom">
           <strong>{row.lp} LP</strong>
           <label className="grid-move-label">
@@ -254,7 +310,19 @@ export default function StudyGrid({
     );
   };
   const cell = (semester, col, rows, placeholders, rowSpan) => {
-    const content = rows.filter((row) => roadmapArea(find(row.moduleId)) === col.id),
+    const content = rows
+        .filter((row) => roadmapArea(find(row.moduleId)) === col.id)
+        .filter((row, _, candidates) => {
+          const module = find(row.moduleId);
+          return (
+            !module?.combineTeachingParts ||
+            (!row.continuation &&
+              !candidates.some(
+                (other) =>
+                  other.id === row.id && !other.continuation && other.partIndex < row.partIndex,
+              ))
+          );
+        }),
       reserved = placeholders.filter((row) => placeholderArea(row) === col.id);
     const target = `${semester}-${col.id}`,
       canDrop = allowed(col.id);
@@ -293,10 +361,37 @@ export default function StudyGrid({
           <Plus size={16} /> Add semester
         </button>
       </div>
+      <details className="panel grid-slot-templates">
+        <summary>Optional course-slot layouts</summary>
+        <p>
+          Fill each slot with one matching handbook module. The selected module then provides its
+          own exam history and completion status.
+        </p>
+        <div className="grid-slot-template-actions">
+          <button
+            className="outline"
+            disabled={!canSplitCourseReservations(plan, "supplement")}
+            onClick={() => splitSlots("supplement")}
+          >
+            Ergänzungsfach: 6 / 6 / 9 LP
+          </button>
+          <button
+            className="outline"
+            disabled={!canSplitCourseReservations(plan, "elective")}
+            onClick={() => splitSlots("elective")}
+          >
+            Wahlbereich: 3 / 6 / 6 / 4 / 6 LP
+          </button>
+        </div>
+        <small>
+          The 3-LP Proseminar is already selected when present, so the Wahlbereich template adds
+          only the remaining course slots.
+        </small>
+      </details>
       <div className="grid-feedback" aria-live="polite" role="status">
         <span>
           {message ||
-            "Move DT and RO separately. Both count toward the same Technische Informatik exam."}
+            "Move split teaching parts separately where supported. Parts still count toward their handbook module."}
         </span>
         {lastMove && (
           <button className="text-button" onClick={undo}>
